@@ -54,7 +54,8 @@ class Home(Structure):
         structure[height // 2 + 1][width - 1] = UTF8["bottom_vertical"]
         structure[height - 1][2] = UTF8["left_horizontal"]
         structure[height - 1][3] = UTF8["right_horizontal"]
-        structure[height - 1].append([])
+        structure.append(["" for _ in range(width)])
+        structure[-1][2] = "Basement Entrance"
         
         
 
