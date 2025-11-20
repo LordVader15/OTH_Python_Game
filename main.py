@@ -28,6 +28,7 @@ def _key_listener(home, player_pos, running_flag):
 
 
 if __name__ == "__main__":
+    os.system('cls' if os.name == 'nt' else 'clear')
     home = Home(height=10, width=30)
 
     # place a test player 'P' somewhere inside the house
