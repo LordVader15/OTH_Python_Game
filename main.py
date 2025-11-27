@@ -4,11 +4,7 @@ import time
 import sys
 from Home import Home
 
-# optional Windows ANSI support
-try:
-    import colorama
-except Exception:
-    colorama = None
+
 
 
 def _key_listener(home, player_pos, running_flag):
@@ -121,12 +117,7 @@ if __name__ == "__main__":
     listener = threading.Thread(target=_key_listener, args=(home, player_pos, running), daemon=True)
     listener.start()
 
-    # initialize Windows ANSI support if available
-    if colorama:
-        try:
-            colorama.init()
-        except Exception:
-            pass
+   
 
     # hide cursor and print initial full map
     _hide_cursor()
