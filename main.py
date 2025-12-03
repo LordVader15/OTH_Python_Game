@@ -6,6 +6,19 @@ from Home import Home, Basement, City
 from Player import Player
 
 
+COLOR_RESET = "\x1b[0m"
+PLAYER_CHAR = '◉'
+COLOR_MAP = {
+    PLAYER_CHAR: '\x1b[94m◉\x1b[0m',  # bright blue player marker
+    '♣': '\x1b[92m♣\x1b[0m',  # green trees
+    '🞥': '\x1b[92m🞥\x1b[0m',  # green hospital marker
+}
+
+
+def _clear_console():
+    os.system('cls' if os.name == 'nt' else 'clear')
+
+
 
 def _key_listener(world_state, areas, player_pos, running_flag, player, inventory_flag, redraw_flag):
     import msvcrt
@@ -18,38 +31,38 @@ def _key_listener(world_state, areas, player_pos, running_flag, player, inventor
             if keyboard.lower() == 'w':
                 structure = world_state["structure"]
                 y, x = player_pos[0], player_pos[1]
-                if y > 1:
-                    structure._structure[y][x] = ' '
-                    y -= 1
-                    player_pos[0] = y
-                    structure._structure[y][x] = 'P'
+                target_y = y - 1
+                if y > 1 and structure.is_walkable(target_y, x):
+                    structure.restore_cell(y, x)
+                    player_pos[0] = target_y
+                    structure._structure[target_y][x] = PLAYER_CHAR
                     
             elif keyboard.lower() == 's':
                 structure = world_state["structure"]
                 y, x = player_pos[0], player_pos[1]
-                if y < structure.height - 2:
-                    structure._structure[y][x] = ' '
-                    y += 1
-                    player_pos[0] = y
-                    structure._structure[y][x] = 'P'
+                target_y = y + 1
+                if y < structure.height - 2 and structure.is_walkable(target_y, x):
+                    structure.restore_cell(y, x)
+                    player_pos[0] = target_y
+                    structure._structure[target_y][x] = PLAYER_CHAR
 
             elif keyboard.lower() == 'a':
                 structure = world_state["structure"]
                 y, x = player_pos[0], player_pos[1]
-                if x > 1:
-                    structure._structure[y][x] = ' '
-                    x -= 1
-                    player_pos[1] = x
-                    structure._structure[y][x] = 'P'
+                target_x = x - 1
+                if x > 1 and structure.is_walkable(y, target_x):
+                    structure.restore_cell(y, x)
+                    player_pos[1] = target_x
+                    structure._structure[y][target_x] = PLAYER_CHAR
 
             elif keyboard.lower() == 'd':
                 structure = world_state["structure"]
                 y, x = player_pos[0], player_pos[1]
-                if x < structure.width - 2:
-                    structure._structure[y][x] = ' '
-                    x += 1
-                    player_pos[1] = x
-                    structure._structure[y][x] = 'P'
+                target_x = x + 1
+                if x < structure.width - 2 and structure.is_walkable(y, target_x):
+                    structure.restore_cell(y, x)
+                    player_pos[1] = target_x
+                    structure._structure[y][target_x] = PLAYER_CHAR
 
             elif keyboard.lower() == 'q':
                 running_flag[0] = False
@@ -92,7 +105,7 @@ def _resolve_transition(structure, player_pos):
 
 def _perform_transition(world_state, areas, destination_info, player_pos, redraw_flag):
     current_structure = world_state["structure"]
-    current_structure._structure[player_pos[0]][player_pos[1]] = ' '
+    current_structure.restore_cell(player_pos[0], player_pos[1])
 
     destination_name, entry_key = destination_info
     new_structure = areas[destination_name]
@@ -100,8 +113,9 @@ def _perform_transition(world_state, areas, destination_info, player_pos, redraw
         new_structure,
         new_structure.get_entry_spawn(entry_key),
     )
-    new_structure._structure[spawn_row][spawn_col] = 'P'
+    new_structure._structure[spawn_row][spawn_col] = PLAYER_CHAR
 
+    _clear_console()
     player_pos[0] = spawn_row
     player_pos[1] = spawn_col
     world_state["structure"] = new_structure
@@ -112,12 +126,12 @@ def _perform_transition(world_state, areas, destination_info, player_pos, redraw
 def _find_spawn_cell(structure, preferred):
     row = min(max(1, preferred[0]), structure.height - 2)
     col = min(max(1, preferred[1]), structure.width - 2)
-    if structure._structure[row][col] == ' ':
+    if structure.is_walkable(row, col):
         return row, col
 
     for i in range(1, structure.height - 1):
         for j in range(1, structure.width - 1):
-            if structure._structure[i][j] == ' ':
+            if structure.is_walkable(i, j):
                 return i, j
     return 1, 1
 
@@ -138,7 +152,7 @@ def _open_inventory_screen(player: Player, inventory_flag, redraw_flag):
     import msvcrt
 
     inventory_flag[0] = True
-    os.system('cls' if os.name == 'nt' else 'clear')
+    _clear_console()
     player.open_inventory()
     print("\nPress Esc to return to the game...")
 
@@ -149,7 +163,7 @@ def _open_inventory_screen(player: Player, inventory_flag, redraw_flag):
                 break
         time.sleep(0.02)
 
-    os.system('cls' if os.name == 'nt' else 'clear')
+    _clear_console()
     inventory_flag[0] = False
     redraw_flag[0] = True
 
@@ -160,7 +174,8 @@ def print_full(structure):
     sys.stdout.write('\x1b[H')
     sys.stdout.write(f"{structure.name}\n")
     for row in structure._structure:
-        sys.stdout.write(''.join(row) + '\n')
+        rendered = ''.join(_render_char(ch) for ch in row)
+        sys.stdout.write(rendered + '\n')
     sys.stdout.flush()
 
 
@@ -171,13 +186,17 @@ def update_changes(structure, prev_structure):
         for j, (pc, nc) in enumerate(zip(prev_row, new_row)):
             if pc != nc:
                 _move_cursor(i + 1 + row_offset, j + 1)
-                sys.stdout.write(nc)
+                sys.stdout.write(_render_char(nc))
     sys.stdout.flush()
+    
+
+def _render_char(char):
+    return COLOR_MAP.get(char, char)
 # Referenz (".\.specstory\history\2025-11-18_16-56Z-key-press-detection-for-player-movement-in-game.md")
 
 
 if __name__ == "__main__":
-    os.system('cls' if os.name == 'nt' else 'clear')
+    _clear_console()
     areas = {
         "home": Home(height=12, width=36),
         "basement": Basement(),
@@ -195,7 +214,7 @@ if __name__ == "__main__":
         world_state["structure"],
         world_state["structure"].get_spawn_position(),
     )
-    world_state["structure"]._structure[spawn_row][spawn_col] = 'P'
+    world_state["structure"]._structure[spawn_row][spawn_col] = PLAYER_CHAR
     player_pos = [spawn_row, spawn_col]
 
     running = [True]

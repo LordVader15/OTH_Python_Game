@@ -39,7 +39,10 @@ class Structure:
         self.entry_point = entry_point or (height // 2, width // 2)
         self.portals = {}
         self.entry_points = {}
-        self._structure = self._build_structure(height, width)
+        self.walkable_tiles = {" "}
+        layout = self._build_structure(height, width)
+        self._terrain = [row.copy() for row in layout]
+        self._structure = [row.copy() for row in layout]
 
     def _build_structure(self, height, width):
         raise NotImplementedError
@@ -66,6 +69,21 @@ class Structure:
         print(f"{self.name}:")
         for row in self._structure:
             print("".join(row))
+
+    def allow_walkable(self, chars):
+        self.walkable_tiles.update(chars)
+
+    def is_walkable(self, row, col):
+        if not (0 <= row < self.height and 0 <= col < self.width):
+            return False
+        return self._structure[row][col] in self.walkable_tiles
+
+    def char_is_walkable(self, char):
+        return char in self.walkable_tiles
+
+    def restore_cell(self, row, col):
+        if 0 <= row < self.height and 0 <= col < self.width:
+            self._structure[row][col] = self._terrain[row][col]
 
 
 class Home(Structure):
@@ -174,7 +192,7 @@ class Basement(Structure):
 
 
 class City(Structure):
-    def __init__(self, height=14, width=48):
+    def __init__(self, height=26, width=84):
         self._gate_row_top = max(1, height // 2 - 1)
         self._gate_row_bottom = min(height - 2, self._gate_row_top + 1)
         entry_point = (height // 2, 3)
@@ -186,17 +204,169 @@ class City(Structure):
 
         structure[self._gate_row_top][0] = UTF8["top_vertical"]
         structure[self._gate_row_bottom][0] = UTF8["bottom_vertical"]
+        self._reinforce_border(structure)
+        structure[self._gate_row_top][0] = UTF8["top_vertical"]
+        structure[self._gate_row_bottom][0] = UTF8["bottom_vertical"]
 
-        road_row = height // 2
-        for col in range(1, width - 1):
-            if structure[road_row][col] == " ":
-                structure[road_row][col] = "="
+        road_row = height - 4
+        walkway_upper = 6
+        walkway_mid = min(11, road_row - 7)
+        walkway_lower = min(16, road_row - 4)
 
-        skyline = "City Center"
+        self.allow_walkable({"▦", "·", "═", "╫"})
+        self._draw_boulevard(structure, road_row)
+
+        for row in (walkway_upper, walkway_mid, walkway_lower):
+            self._lay_walkway(structure, row)
+
+        skyline = "City Center District"
         start_col = max(2, (width - len(skyline)) // 2)
-        for idx, char in enumerate(skyline):
-            if start_col + idx < width - 2:
-                structure[1][start_col + idx] = char
+        self._write_text(structure, 1, start_col, skyline, len(skyline))
+
+        self._connect_vertical_path(structure, 1, road_row, 3, road_row=road_row)
+        self._connect_vertical_path(structure, 1, road_row, width - 4, road_row=road_row)
+
+        main_cols = (width // 2, width // 2 - 18, width // 2 + 18)
+        for col in main_cols:
+            overwrite = col == width // 2
+            self._connect_vertical_path(structure, walkway_upper, walkway_lower, col, overwrite=overwrite)
+            self._connect_vertical_path(
+                structure,
+                walkway_lower,
+                road_row,
+                col,
+                road_row=road_row,
+                overwrite=overwrite,
+            )
+
+        fire_top, fire_left = 2, 4
+        fire_width = 18
+        self._draw_building(
+            structure,
+            top=fire_top,
+            left=fire_left,
+            height=6,
+            width=fire_width,
+            label="FIRE STATION",
+            door_cols=[fire_left + 6, fire_left + 11],
+            window_rows=[2, 3],
+            window_char="▥",
+            wall_char="█",
+            fill_char="▒",
+            roof=True,
+        )
+
+        hospital_top = 2
+        hospital_left = width - fire_left - fire_width
+        self._draw_building(
+            structure,
+            top=hospital_top,
+            left=hospital_left,
+            height=6,
+            width=fire_width,
+            label="HOSPITAL",
+            door_cols=[hospital_left + fire_width // 2],
+            window_rows=[2, 3],
+            window_char="□",
+            wall_char="█",
+            fill_char="░",
+            roof=True,
+        )
+        self._draw_hospital_cross(
+            structure,
+            center_row=hospital_top + 3,
+            center_col=hospital_left + fire_width // 2,
+        )
+
+        hall_top = 2
+        hall_left = width // 2 - 12
+        self._draw_building(
+            structure,
+            top=hall_top,
+            left=hall_left,
+            height=6,
+            width=24,
+            label="CITY HALL",
+            door_cols=[hall_left + 11, hall_left + 12],
+            window_rows=[2, 3],
+            window_char="▣",
+            wall_char="▓",
+            fill_char="░",
+            roof=True,
+        )
+
+        library_top = walkway_mid + 1
+        library_left = 5
+        self._draw_building(
+            structure,
+            top=library_top,
+            left=library_left,
+            height=4,
+            width=16,
+            label="LIBRARY",
+            door_cols=[library_left + 7],
+            window_rows=[2],
+            window_char="⌑",
+            wall_char="█",
+            fill_char="░",
+            roof=True,
+        )
+
+        market_top = walkway_mid + 2
+        market_left = width - 28
+        self._draw_building(
+            structure,
+            top=market_top,
+            left=market_left,
+            height=5,
+            width=22,
+            label="MARKET",
+            door_cols=[market_left + 10],
+            window_rows=[2],
+            window_char="▧",
+            wall_char="█",
+            fill_char="▒",
+            awning=True,
+        )
+
+        plaza_top = walkway_mid + 1
+        plaza_height = max(3, walkway_lower - plaza_top - 1)
+        plaza_left = width // 2 - 8
+        self._draw_plaza(
+            structure,
+            top=plaza_top,
+            left=plaza_left,
+            height=plaza_height,
+            width=16,
+        )
+
+        park_top = walkway_lower + 1
+        park_left = width // 2 - 14
+        park_height = max(2, road_row - park_top - 1)
+        self._decorate_park(
+            structure,
+            top=park_top,
+            left=park_left,
+            height=park_height,
+            width=28,
+        )
+        self._connect_vertical_path(
+            structure,
+            walkway_lower,
+            park_top + park_height // 2,
+            width // 2,
+            overwrite=True,
+        )
+
+        lamppost_cols = range(12, width - 12, 10)
+        for col in lamppost_cols:
+            self._place_lamp(structure, walkway_upper + 1, col)
+            self._place_lamp(structure, walkway_mid - 1, col)
+            self._place_lamp(structure, walkway_lower - 2, col)
+
+        tree_rows = range(park_top, min(height - 2, park_top + park_height + 1))
+        tree_cols = range(6, width - 6, 8)
+        self._scatter_trees(structure, rows=tree_rows, cols=tree_cols)
 
         return structure
 
@@ -220,5 +390,202 @@ class City(Structure):
             "city_west_bottom",
             (self._gate_row_bottom, 1),
         )
+
+    @staticmethod
+    def _write_text(structure, row, col, text, max_width):
+        rows = len(structure)
+        cols = len(structure[0])
+        if not (1 <= row < rows - 1):
+            return
+        start_col = max(1, col)
+        available = min(cols - 1 - start_col, max_width)
+        if available <= 0:
+            return
+        trimmed = text[:available]
+        for idx, char in enumerate(trimmed):
+            structure[row][start_col + idx] = char
+
+    @staticmethod
+    def _draw_building(
+        structure,
+        top,
+        left,
+        height,
+        width,
+        label="",
+        door_cols=None,
+        wall_char="#",
+        fill_char="▦",
+        window_rows=None,
+        window_char="□",
+        roof=False,
+        awning=False,
+    ):
+        rows = len(structure)
+        cols = len(structure[0])
+        top = max(1, top)
+        left = max(1, left)
+        bottom = min(rows - 2, top + height - 1)
+        right = min(cols - 2, left + width - 1)
+        for r in range(top, bottom + 1):
+            for c in range(left, right + 1):
+                if r in (top, bottom) or c in (left, right):
+                    structure[r][c] = wall_char
+                else:
+                    structure[r][c] = fill_char
+        if label:
+            label_row = min(bottom - 1, top + 1)
+            max_width = max(1, right - left - 1)
+            City._write_text(structure, label_row, left + 1, label, max_width)
+        if door_cols:
+            door_row = bottom
+            for dc in door_cols:
+                if left < dc < right:
+                    structure[door_row][dc] = " "
+                    if door_row - 1 > top:
+                        structure[door_row - 1][dc] = "|"
+        if window_rows:
+            for offset in window_rows:
+                target_row = top + offset
+                if target_row >= bottom:
+                    continue
+                for c in range(left + 2, right - 1, 3):
+                    structure[target_row][c] = window_char
+        if roof and top > 1:
+            ridge = (left + right) // 2
+            for offset in range(0, right - left + 1):
+                col = left + offset
+                char = "╱" if col <= ridge else "╲"
+                structure[top - 1][col] = char
+            structure[top - 1][ridge] = "▲"
+        if awning and bottom + 1 < rows - 1:
+            pattern = ["╳", "╱"]
+            for idx, c in enumerate(range(left + 1, right)):
+                structure[bottom + 1][c] = pattern[idx % len(pattern)]
+
+    @staticmethod
+    def _draw_hospital_cross(structure, center_row, center_col):
+        rows = len(structure)
+        cols = len(structure[0])
+        if not (1 < center_row < rows - 1 and 1 < center_col < cols - 1):
+            return
+        # Place a single hospital marker at the center (rendered green in main)
+        structure[center_row][center_col] = "🞥"
+
+    @staticmethod
+    def _decorate_park(structure, top, left, height, width):
+        rows = len(structure)
+        cols = len(structure[0])
+        top = max(1, top)
+        left = max(1, left)
+        bottom = min(rows - 2, top + height - 1)
+        right = min(cols - 2, left + width - 1)
+        for r in range(top, bottom + 1):
+            for c in range(left, right + 1):
+                structure[r][c] = "~" if (r + c) % 2 == 0 else "`"
+        center_row = (top + bottom) // 2
+        center_col = (left + right) // 2
+        structure[center_row][center_col] = "O"
+        for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            if top <= center_row + dr <= bottom and left <= center_col + dc <= right:
+                structure[center_row + dr][center_col + dc] = "o"
+        bench_row = min(bottom - 1, center_row + 1)
+        for offset in range(3):
+            if left + 1 + offset < right:
+                structure[bench_row][left + 1 + offset] = "="
+
+    @staticmethod
+    def _draw_plaza(structure, top, left, height, width):
+        rows = len(structure)
+        cols = len(structure[0])
+        top = max(2, top)
+        left = max(2, left)
+        bottom = min(rows - 3, top + height - 1)
+        right = min(cols - 3, left + width - 1)
+        for r in range(top, bottom + 1):
+            for c in range(left, right + 1):
+                if r in (top, bottom) or c in (left, right):
+                    structure[r][c] = "╂"
+                else:
+                    structure[r][c] = "░" if (r + c) % 2 == 0 else "▒"
+        statue_row = (top + bottom) // 2
+        statue_col = (left + right) // 2
+        structure[statue_row][statue_col] = "♘"
+        for offset in (-2, 0, 2):
+            if left < statue_col + offset < right:
+                structure[top][statue_col + offset] = "✦"
+
+    @staticmethod
+    def _draw_boulevard(structure, row):
+        rows = len(structure)
+        cols = len(structure[0])
+        if not (1 <= row < rows - 1):
+            return
+        for col in range(1, cols - 1):
+            structure[row][col] = "═"
+
+    @staticmethod
+    def _connect_vertical_path(structure, start_row, end_row, col, road_row=None, overwrite=False):
+        rows = len(structure)
+        cols = len(structure[0])
+        if not (1 <= col < cols - 1):
+            return
+        step = 1 if end_row >= start_row else -1
+        for row in range(start_row, end_row + step, step):
+            if not (1 <= row < rows - 1):
+                continue
+            current = structure[row][col]
+            if road_row is not None and row == road_row:
+                structure[row][col] = "╫"
+                continue
+            if current in {" ", "▦"} or overwrite:
+                structure[row][col] = "▦"
+
+    @staticmethod
+    def _place_lamp(structure, row, col):
+        rows = len(structure)
+        cols = len(structure[0])
+        if not (1 <= row < rows - 1 and 1 <= col < cols - 1):
+            return
+        if structure[row][col] != " ":
+            return
+        structure[row][col] = "┆"
+        if row + 1 < rows - 1 and structure[row + 1][col] == " ":
+            structure[row + 1][col] = "•"
+
+    @staticmethod
+    def _lay_walkway(structure, row):
+        cols = len(structure[0])
+        if row <= 0 or row >= len(structure) - 1:
+            return
+        for col in range(2, cols - 2):
+            if structure[row][col] == " ":
+                structure[row][col] = "▦"
+
+    @staticmethod
+    def _scatter_trees(structure, rows, cols):
+        max_r = len(structure)
+        max_c = len(structure[0])
+        for r in rows:
+            if r <= 1 or r >= max_r - 1:
+                continue
+            for c in cols:
+                if 1 < c < max_c - 1 and structure[r][c] == " ":
+                    structure[r][c] = "♣"
+
+    @staticmethod
+    def _reinforce_border(structure):
+        rows = len(structure)
+        cols = len(structure[0])
+        for col in range(cols):
+            structure[0][col] = UTF8["horizontal_line"]
+            structure[rows - 1][col] = UTF8["horizontal_line"]
+        for row in range(rows):
+            structure[row][0] = UTF8["vertical_line"]
+            structure[row][cols - 1] = UTF8["vertical_line"]
+        structure[0][0] = UTF8["top_left_corner"]
+        structure[0][cols - 1] = UTF8["top_right_corner"]
+        structure[rows - 1][0] = UTF8["bottom_left_corner"]
+        structure[rows - 1][cols - 1] = UTF8["bottom_right_corner"]
 
 
