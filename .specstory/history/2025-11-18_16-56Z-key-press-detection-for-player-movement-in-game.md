@@ -12,6 +12,145 @@ Hey i need help I am currently searching for a way to capture when the user pres
 
 _**Agent (model copilot/gpt-5-mini)**_
 
+<tool-use data-tool-type="task" data-tool-name="manage_todo_list">
+<details>
+<summary>Tool use: **manage_todo_list** • Using "Manage and track todo items for task planning"</summary>
+
+**Created 4 todos**
+
+- [-] Inspect Home._structure
+- [ ] Implement non-blocking key listener in `main.py`
+- [ ] Update `home._structure` when 'w' is pressed
+- [ ] Run quick manual test instructions
+
+</details>
+</tool-use>
+
+---
+
+<tool-use data-tool-type="read" data-tool-name="copilot_readFile">
+<details>
+<summary>Tool use: **copilot_readFile** • Reading [](file:///c%3A/Users/marlo/OneDrive/Desktop/Github/OTH_Python_Game/Home.py)</summary>
+
+
+Read [](file:///c%3A/Users/marlo/OneDrive/Desktop/Github/OTH_Python_Game/Home.py)
+
+</details>
+</tool-use>
+
+---
+
+<tool-use data-tool-type="read" data-tool-name="copilot_readFile">
+<details>
+<summary>Tool use: **copilot_readFile** • Reading [](file:///c%3A/Users/marlo/OneDrive/Desktop/Github/OTH_Python_Game/Player.py)</summary>
+
+
+Read [](file:///c%3A/Users/marlo/OneDrive/Desktop/Github/OTH_Python_Game/Player.py)
+
+</details>
+</tool-use>
+
+---
+
+<tool-use data-tool-type="write" data-tool-name="copilot_applyPatch">
+<details>
+<summary>Tool use: **copilot_applyPatch** • Using "Apply Patch"</summary>
+
+```python
+import os
+import threading
+import time
+from Home import Home
+
+
+def _key_listener(home, player_pos, running_flag):
+    import msvcrt
+    while running_flag[0]:
+        if msvcrt.kbhit():
+            ch = msvcrt.getwch()
+            if not ch:
+                continue
+            # Move up on 'w'
+            if ch.lower() == 'w':
+                r, c = player_pos[0], player_pos[1]
+                if r > 1:  # don't overwrite top border
+                    # clear old position
+                    home._structure[r][c] = ' '
+                    # move up
+                    r -= 1
+                    player_pos[0] = r
+                    home._structure[r][c] = 'P'
+            # Quit on 'q'
+            elif ch.lower() == 'q':
+                running_flag[0] = False
+                break
+        time.sleep(0.02)
+
+
+if __name__ == "__main__":
+    home = Home(height=10, width=30)
+
+    # place a test player 'P' somewhere inside the house
+    start_r = home.height // 2
+    start_c = home.width // 2
+    if home._structure[start_r][start_c] != ' ':
+        # find first empty spot inside borders
+        placed = False
+        for i in range(1, home.height - 1):
+            for j in range(1, home.width - 1):
+                if home._structure[i][j] == ' ':
+                    start_r, start_c = i, j
+                    placed = True
+                    break
+            if placed:
+                break
+
+    home._structure[start_r][start_c] = 'P'
+    player_pos = [start_r, start_c]
+
+    running = [True]
+    listener = threading.Thread(target=_key_listener, args=(home, player_pos, running), daemon=True)
+    listener.start()
+
+    home.print_structure()
+    current_structure = [row.copy() for row in home._structure]
+
+    try:
+        while running[0]:
+            if home._structure != current_structure:
+                os.system('cls' if os.name == 'nt' else 'clear')
+                home.print_structure()
+                current_structure = [row.copy() for row in home._structure]
+            time.sleep(0.05)
+    except KeyboardInterrupt:
+        running[0] = False
+
+    print("Exiting...")
+    
+```
+
+
+</details>
+</tool-use>
+
+---
+
+<tool-use data-tool-type="task" data-tool-name="manage_todo_list">
+<details>
+<summary>Tool use: **manage_todo_list** • Using "Manage and track todo items for task planning"</summary>
+
+**Completed: *Inspect Home._structure* (1/4)**
+
+- [x] Inspect Home._structure
+- [x] Implement non-blocking key listener in `main.py`
+- [x] Update `home._structure` when 'w' is pressed
+- [ ] Run quick manual test instructions
+
+</details>
+</tool-use>
+
+---
+
 **Reviewing Home.py structure**
 
 I’ll check out Home.py to understand how the structure is represented. I plan to read the file first and then modify main.py accordingly. I need to implement a keyboard listener, and I have a couple of options: I can use the third-party 'keyboard' package or the built-in msvcrt for Windows to detect keypresses. Since the user preferred async, I can also explain an alternative without asynchronous callbacks for simplicity. I’ll implement a listener in a separate thread that checks for keypresses.**Inspecting Home.py structure**
@@ -38,11 +177,7 @@ I’ll initialize the game in the main section, ensuring the player starts in an
 
 I’m preparing to exit the program and ensuring it works on Windows with `msvcrt.getwch`. I need to remember that `home._structure` includes an extra row for text, but the player should still operate within valid height rows. I’ll apply the patch to `main.py` to add a non-blocking key listener that moves the player when 'w' is pressed.
 
-Next, I’ll update the todo list to reflect completed tasks and adjust statuses. I need to provide instructions for running tests, even if the environment can't execute code directly. I’ll summarize everything and present the relevant PowerShell commands in a fenced code block.I'm going to patch `main.py` to add a background key-listener (Windows `msvcrt`) that places a `P` in the home and moves it up when you press `w`.
-```
-
-```
-Done — I added a background key listener and an in-place test player.
+Next, I’ll update the todo list to reflect completed tasks and adjust statuses. I need to provide instructions for running tests, even if the environment can't execute code directly. I’ll summarize everything and present the relevant PowerShell commands in a fenced code block.I'm going to patch `main.py` to add a background key-listener (Windows `msvcrt`) that places a `P` in the home and moves it up when you press `w`.Done — I added a background key listener and an in-place test player.
 
 What I changed
 - **File**: `main.py`  

@@ -12,41 +12,1259 @@ Ok next please Generate some more structures. I want not only a Home but also a 
 
 _**Agent (model copilot/gpt-5.1-codex)**_
 
+<tool-use data-tool-type="read" data-tool-name="copilot_readFile">
+<details>
+<summary>Tool use: **copilot_readFile** • Reading [](file:///c%3A/Users/marlo/OneDrive/Desktop/Github/OTH_Python_Game/Home.py)</summary>
+
+
+Read [](file:///c%3A/Users/marlo/OneDrive/Desktop/Github/OTH_Python_Game/Home.py)
+
+</details>
+</tool-use>
+
+---
+
+<tool-use data-tool-type="read" data-tool-name="copilot_readFile">
+<details>
+<summary>Tool use: **copilot_readFile** • Reading [](file:///c%3A/Users/marlo/OneDrive/Desktop/Github/OTH_Python_Game/main.py)</summary>
+
+
+Read [](file:///c%3A/Users/marlo/OneDrive/Desktop/Github/OTH_Python_Game/main.py)
+
+</details>
+</tool-use>
+
+---
+
+<tool-use data-tool-type="read" data-tool-name="copilot_readFile">
+<details>
+<summary>Tool use: **copilot_readFile** • Reading [](file:///c%3A/Users/marlo/OneDrive/Desktop/Github/OTH_Python_Game/Player.py)</summary>
+
+
+Read [](file:///c%3A/Users/marlo/OneDrive/Desktop/Github/OTH_Python_Game/Player.py)
+
+</details>
+</tool-use>
+
+---
+
+<tool-use data-tool-type="task" data-tool-name="manage_todo_list">
+<details>
+<summary>Tool use: **manage_todo_list** • Using "Manage and track todo items for task planning"</summary>
+
+**Created 4 todos**
+
+- [ ] Review current structure handling
+- [ ] Add Basement and City structures
+- [ ] Implement location transitions with E key
+- [ ] Test logic manually via reasoning
+
+</details>
+</tool-use>
+
+---
+
+<tool-use data-tool-type="task" data-tool-name="manage_todo_list">
+<details>
+<summary>Tool use: **manage_todo_list** • Using "Manage and track todo items for task planning"</summary>
+
+**Starting: *Review current structure handling* (1/4)**
+
+- [-] Review current structure handling
+- [ ] Add Basement and City structures
+- [ ] Implement location transitions with E key
+- [ ] Test logic manually via reasoning
+
+</details>
+</tool-use>
+
+---
+
+<tool-use data-tool-type="task" data-tool-name="manage_todo_list">
+<details>
+<summary>Tool use: **manage_todo_list** • Using "Manage and track todo items for task planning"</summary>
+
+**Completed: *Review current structure handling* (1/4)**
+
+- [x] Review current structure handling
+- [ ] Add Basement and City structures
+- [ ] Implement location transitions with E key
+- [ ] Test logic manually via reasoning
+
+</details>
+</tool-use>
+
+---
+
+<tool-use data-tool-type="write" data-tool-name="copilot_applyPatch">
+<details>
+<summary>Tool use: **copilot_applyPatch** • Using "Apply Patch"</summary>
+
+```python
+UTF8 = {
+    "horizontal_line": "\u2501",
+    "vertical_line": "\u2503",
+    "top_left_corner": "\u250F",
+    "top_right_corner": "\u2513",
+    "bottom_left_corner": "\u2517",
+    "bottom_right_corner": "\u251B",
+    "top_vertical": "\u2579",
+    "bottom_vertical": "\u257B",
+    "left_horizontal": "\u2578",
+    "right_horizontal": "\u257A",
+}
+
+
+def _empty_room(height, width):
+    structure = []
+    for i in range(height):
+        row = []
+        for j in range(width):
+            if i == 0 or i == height - 1:
+                row.append(UTF8["horizontal_line"])
+            elif j == 0 or j == width - 1:
+                row.append(UTF8["vertical_line"])
+            else:
+                row.append(" ")
+        structure.append(row)
+    structure[0][0] = UTF8["top_left_corner"]
+    structure[0][width - 1] = UTF8["top_right_corner"]
+    structure[height - 1][0] = UTF8["bottom_left_corner"]
+    structure[height - 1][width - 1] = UTF8["bottom_right_corner"]
+    return structure
+
+
+class Structure:
+    def __init__(self, name, height, width, entry_point=None):
+        self.name = name
+        self.height = height
+        self.width = width
+        self.entry_point = entry_point or (height // 2, width // 2)
+        self._structure = self._build_structure(height, width)
+
+    def _build_structure(self, height, width):
+        raise NotImplementedError
+
+    def print_structure(self):
+        print(f"{self.name}:")
+        for row in self._structure:
+            print("".join(row))
+
+
+class Home(Structure):
+    def __init__(self, height=12, width=36):
+        entry_point = (height // 2, width // 2)
+        super().__init__("Home", height, width, entry_point=entry_point)
+
+    def _build_structure(self, height, width):
+        structure = _empty_room(height, width)
+
+        gate_row_top = max(1, height // 2 - 1)
+        gate_row_bottom = min(height - 2, gate_row_top + 1)
+        structure[gate_row_top][width - 1] = UTF8["top_vertical"]
+        structure[gate_row_bottom][width - 1] = UTF8["bottom_vertical"]
+
+        stair_col_left = max(1, width // 2 - 1)
+        stair_col_right = min(width - 2, stair_col_left + 1)
+        structure[height - 1][stair_col_left] = UTF8["left_horizontal"]
+        structure[height - 1][stair_col_right] = UTF8["right_horizontal"]
+
+        label = "Home Sweet Home"
+        start_col = max(2, (width - len(label)) // 2)
+        for idx, char in enumerate(label):
+            if start_col + idx < width - 2:
+                structure[2][start_col + idx] = char
+
+        return structure
+
+
+class Basement(Structure):
+    def __init__(self, height=10, width=32):
+        entry_point = (height - 3, width // 2)
+        super().__init__("Basement", height, width, entry_point=entry_point)
+
+    def _build_structure(self, height, width):
+        structure = _empty_room(height, width)
+
+        stair_col_left = max(1, width // 2 - 1)
+        stair_col_right = min(width - 2, stair_col_left + 1)
+        structure[0][stair_col_left] = UTF8["left_horizontal"]
+        structure[0][stair_col_right] = UTF8["right_horizontal"]
+
+        for idx, char in enumerate("Storage"[:width - 4]):
+            structure[3][2 + idx] = char
+
+        for idx, char in enumerate("Workshop"[:width - 4]):
+            structure[5][2 + idx] = char
+
+        return structure
+
+
+class City(Structure):
+    def __init__(self, height=14, width=48):
+        entry_point = (height // 2, 3)
+        super().__init__("City", height, width, entry_point=entry_point)
+
+    def _build_structure(self, height, width):
+        structure = _empty_room(height, width)
+
+        gate_row_top = max(1, height // 2 - 1)
+        gate_row_bottom = min(height - 2, gate_row_top + 1)
+        structure[gate_row_top][0] = UTF8["top_vertical"]
+        structure[gate_row_bottom][0] = UTF8["bottom_vertical"]
+
+        road_row = height // 2
+        for col in range(1, width - 1):
+            if structure[road_row][col] == " ":
+                structure[road_row][col] = "="
+
+        skyline = "City Center"
+        start_col = max(2, (width - len(skyline)) // 2)
+        for idx, char in enumerate(skyline):
+            if start_col + idx < width - 2:
+                structure[1][start_col + idx] = char
+
+        return structure
+
+
+
+
+
+
+```
+
+
+</details>
+</tool-use>
+
+---
+
+<tool-use data-tool-type="write" data-tool-name="copilot_applyPatch">
+<details>
+<summary>Tool use: **copilot_applyPatch** • Using "Apply Patch"</summary>
+
+```python
+UTF8 = {
+    "horizontal_line": "\u2501",
+    "vertical_line": "\u2503",
+    "top_left_corner": "\u250F",
+    "top_right_corner": "\u2513",
+    "bottom_left_corner": "\u2517",
+    "bottom_right_corner": "\u251B",
+    "top_vertical": "\u2579",
+    "bottom_vertical": "\u257B",
+    "left_horizontal": "\u2578",
+    "right_horizontal": "\u257A",
+}
+
+
+def _empty_room(height, width):
+    structure = []
+    for i in range(height):
+        row = []
+        for j in range(width):
+            if i == 0 or i == height - 1:
+                row.append(UTF8["horizontal_line"])
+            elif j == 0 or j == width - 1:
+                row.append(UTF8["vertical_line"])
+            else:
+                row.append(" ")
+        structure.append(row)
+    structure[0][0] = UTF8["top_left_corner"]
+    structure[0][width - 1] = UTF8["top_right_corner"]
+    structure[height - 1][0] = UTF8["bottom_left_corner"]
+    structure[height - 1][width - 1] = UTF8["bottom_right_corner"]
+    return structure
+
+
+class Structure:
+    def __init__(self, name, height, width, entry_point=None):
+        self.name = name
+        self.height = height
+        self.width = width
+        self.entry_point = entry_point or (height // 2, width // 2)
+        self._structure = self._build_structure(height, width)
+
+    def _build_structure(self, height, width):
+        raise NotImplementedError
+
+    def get_spawn_position(self):
+        return self.entry_point
+
+    def print_structure(self):
+        print(f"{self.name}:")
+        for row in self._structure:
+            print("".join(row))
+
+
+class Home(Structure):
+    def __init__(self, height=12, width=36):
+        entry_point = (height // 2, width // 2)
+        super().__init__("Home", height, width, entry_point=entry_point)
+
+    def _build_structure(self, height, width):
+        structure = _empty_room(height, width)
+
+        gate_row_top = max(1, height // 2 - 1)
+        gate_row_bottom = min(height - 2, gate_row_top + 1)
+        structure[gate_row_top][width - 1] = UTF8["top_vertical"]
+        structure[gate_row_bottom][width - 1] = UTF8["bottom_vertical"]
+
+        stair_col_left = max(1, width // 2 - 1)
+        stair_col_right = min(width - 2, stair_col_left + 1)
+        structure[height - 1][stair_col_left] = UTF8["left_horizontal"]
+        structure[height - 1][stair_col_right] = UTF8["right_horizontal"]
+
+        label = "Home Sweet Home"
+        start_col = max(2, (width - len(label)) // 2)
+        for idx, char in enumerate(label):
+            if start_col + idx < width - 2:
+                structure[2][start_col + idx] = char
+
+        return structure
+
+
+class Basement(Structure):
+    def __init__(self, height=10, width=32):
+        entry_point = (height - 3, width // 2)
+        super().__init__("Basement", height, width, entry_point=entry_point)
+
+    def _build_structure(self, height, width):
+        structure = _empty_room(height, width)
+
+        stair_col_left = max(1, width // 2 - 1)
+        stair_col_right = min(width - 2, stair_col_left + 1)
+        structure[0][stair_col_left] = UTF8["left_horizontal"]
+        structure[0][stair_col_right] = UTF8["right_horizontal"]
+
+        for idx, char in enumerate("Storage"[:width - 4]):
+            structure[3][2 + idx] = char
+
+        for idx, char in enumerate("Workshop"[:width - 4]):
+            structure[5][2 + idx] = char
+
+        return structure
+
+
+class City(Structure):
+    def __init__(self, height=14, width=48):
+        entry_point = (height // 2, 3)
+        super().__init__("City", height, width, entry_point=entry_point)
+
+    def _build_structure(self, height, width):
+        structure = _empty_room(height, width)
+
+        gate_row_top = max(1, height // 2 - 1)
+        gate_row_bottom = min(height - 2, gate_row_top + 1)
+        structure[gate_row_top][0] = UTF8["top_vertical"]
+        structure[gate_row_bottom][0] = UTF8["bottom_vertical"]
+
+        road_row = height // 2
+        for col in range(1, width - 1):
+            if structure[road_row][col] == " ":
+                structure[road_row][col] = "="
+
+        skyline = "City Center"
+        start_col = max(2, (width - len(skyline)) // 2)
+        for idx, char in enumerate(skyline):
+            if start_col + idx < width - 2:
+                structure[1][start_col + idx] = char
+
+        return structure
+
+
+
+```
+
+
+</details>
+</tool-use>
+
+---
+
+<tool-use data-tool-type="task" data-tool-name="manage_todo_list">
+<details>
+<summary>Tool use: **manage_todo_list** • Using "Manage and track todo items for task planning"</summary>
+
+**Completed: *Add Basement and City structures* (2/4)**
+
+- [x] Review current structure handling
+- [x] Add Basement and City structures
+- [ ] Implement location transitions with E key
+- [ ] Test logic manually via reasoning
+
+</details>
+</tool-use>
+
+---
+
+<tool-use data-tool-type="write" data-tool-name="copilot_applyPatch">
+<details>
+<summary>Tool use: **copilot_applyPatch** • Using "Apply Patch"</summary>
+
+```python
+import os
+import threading
+import time
+import sys
+from Home import Home, Basement, City, UTF8
+from Player import Player
+
+
+AREA_TRANSITIONS = {
+    "home": {
+        UTF8["top_vertical"]: "city",
+        UTF8["bottom_vertical"]: "city",
+        UTF8["left_horizontal"]: "basement",
+        UTF8["right_horizontal"]: "basement",
+    },
+    "city": {
+        UTF8["top_vertical"]: "home",
+        UTF8["bottom_vertical"]: "home",
+    },
+    "basement": {
+        UTF8["left_horizontal"]: "home",
+        UTF8["right_horizontal"]: "home",
+    },
+}
+
+
+
+
+def _key_listener(world_state, areas, transitions, player_pos, running_flag, player, inventory_flag, redraw_flag):
+    import msvcrt
+    while running_flag[0]:
+        if msvcrt.kbhit():
+            keyboard = msvcrt.getwch()
+            if not keyboard:
+                continue
+            
+            if keyboard.lower() == 'w':
+                structure = world_state["structure"]
+                y, x = player_pos[0], player_pos[1]
+                if y > 1:
+                    structure._structure[y][x] = ' '
+                    y -= 1
+                    player_pos[0] = y
+                    structure._structure[y][x] = 'P'
+                    
+            elif keyboard.lower() == 's':
+                structure = world_state["structure"]
+                y, x = player_pos[0], player_pos[1]
+                if y < structure.height - 2:
+                    structure._structure[y][x] = ' '
+                    y += 1
+                    player_pos[0] = y
+                    structure._structure[y][x] = 'P'
+
+            elif keyboard.lower() == 'a':
+                structure = world_state["structure"]
+                y, x = player_pos[0], player_pos[1]
+                if x > 1:
+                    structure._structure[y][x] = ' '
+                    x -= 1
+                    player_pos[1] = x
+                    structure._structure[y][x] = 'P'
+
+            elif keyboard.lower() == 'd':
+                structure = world_state["structure"]
+                y, x = player_pos[0], player_pos[1]
+                if x < structure.width - 2:
+                    structure._structure[y][x] = ' '
+                    x += 1
+                    player_pos[1] = x
+                    structure._structure[y][x] = 'P'
+
+            elif keyboard.lower() == 'q':
+                running_flag[0] = False
+                break
+            elif keyboard.lower() == 'i' and not inventory_flag[0]:
+                _open_inventory_screen(player, home, inventory_flag, redraw_flag)
+            elif keyboard.lower() == 'e':
+                structure = world_state["structure"]
+                destination = _resolve_transition(
+                    structure,
+                    player_pos,
+                    world_state["name"],
+                    transitions,
+                )
+                if destination:
+                    _perform_transition(
+                        world_state,
+                        areas,
+                        destination,
+                        player_pos,
+                        redraw_flag,
+                    )
+        time.sleep(0.02)
+    
+    # end of _key_listener
+# Referenz (".\.specstory\history\2025-11-18_16-56Z-key-press-detection-for-player-movement-in-game.md")
+
+def _move_cursor(row: int, col: int):
+    # ANSI escape sequence to move cursor (1-based)
+    sys.stdout.write(f"\x1b[{row};{col}H")
+
+
+def _hide_cursor():
+    sys.stdout.write('\x1b[?25l')
+
+
+def _show_cursor():
+    sys.stdout.write('\x1b[?25h')
+
+
+def _open_inventory_screen(player: Player, home: Home, inventory_flag, redraw_flag):
+    import msvcrt
+
+    inventory_flag[0] = True
+    os.system('cls' if os.name == 'nt' else 'clear')
+    player.open_inventory()
+    print("\nPress Esc to return to the game...")
+
+    while True:
+        if msvcrt.kbhit():
+            key = msvcrt.getwch()
+            if key == '\u001b':
+                break
+        time.sleep(0.02)
+
+    os.system('cls' if os.name == 'nt' else 'clear')
+    inventory_flag[0] = False
+    redraw_flag[0] = True
+
+
+def print_full(home: Home):
+    # Move to top-left and print full structure
+    sys.stdout.write('\x1b[H')
+    for row in home._structure:
+        sys.stdout.write(''.join(row) + '\n')
+    sys.stdout.flush()
+
+
+def update_changes(home: Home, prev_structure):
+    # Only write characters that changed since prev_structure
+    for i, (prev_row, new_row) in enumerate(zip(prev_structure, home._structure)):
+        for j, (pc, nc) in enumerate(zip(prev_row, new_row)):
+            if pc != nc:
+                _move_cursor(i + 1, j + 1)
+                sys.stdout.write(nc)
+    sys.stdout.flush()
+# Referenz (".\.specstory\history\2025-11-18_16-56Z-key-press-detection-for-player-movement-in-game.md")
+
+
+if __name__ == "__main__":
+    os.system('cls' if os.name == 'nt' else 'clear')
+    home = Home(height=10, width=30)
+    player = Player(name="Player One")
+
+    # place a test player 'P' somewhere inside the house
+    start_r = home.height // 2
+    start_c = home.width // 2
+    if home._structure[start_r][start_c] != ' ':
+        # find first empty spot inside borders
+        placed = False
+        for i in range(1, home.height - 1):
+            for j in range(1, home.width - 1):
+                if home._structure[i][j] == ' ':
+                    start_r, start_c = i, j
+                    placed = True
+                    break
+            if placed:
+                break
+
+    home._structure[start_r][start_c] = 'P'
+    player_pos = [start_r, start_c]
+
+    running = [True]
+    inventory_open = [False]
+    needs_redraw = [False]
+    listener = threading.Thread(
+        target=_key_listener,
+        args=(home, player_pos, running, player, inventory_open, needs_redraw),
+        daemon=True,
+    )
+    listener.start()
+
+   
+
+    # hide cursor and print initial full map
+    _hide_cursor()
+    print_full(home)
+    current_structure = [row.copy() for row in home._structure]
+
+    try:
+        while running[0]:
+            if inventory_open[0]:
+                time.sleep(0.05)
+                continue
+
+            if needs_redraw[0]:
+                _hide_cursor()
+                print_full(home)
+                current_structure = [row.copy() for row in home._structure]
+                needs_redraw[0] = False
+                continue
+
+            if home._structure != current_structure:
+                update_changes(home, current_structure)
+                current_structure = [row.copy() for row in home._structure]
+            time.sleep(0.05)
+    except KeyboardInterrupt:
+        running[0] = False
+    finally:
+        # ensure cursor is restored when exiting
+        _show_cursor()
+
+    sys.stdout.flush()
+    print("Exiting...")
+    
+```
+
+
+</details>
+</tool-use>
+
+---
+
+<tool-use data-tool-type="read" data-tool-name="copilot_readFile">
+<details>
+<summary>Tool use: **copilot_readFile** • Reading [](file:///c%3A/Users/marlo/OneDrive/Desktop/Github/OTH_Python_Game/main.py)</summary>
+
+
+Read [](file:///c%3A/Users/marlo/OneDrive/Desktop/Github/OTH_Python_Game/main.py)
+
+</details>
+</tool-use>
+
+---
+
+<tool-use data-tool-type="write" data-tool-name="copilot_applyPatch">
+<details>
+<summary>Tool use: **copilot_applyPatch** • Using "Apply Patch"</summary>
+
+```python
+import os
+import threading
+import time
+import sys
+from Home import Home, Basement, City, UTF8
+from Player import Player
+
+
+AREA_TRANSITIONS = {
+    "home": {
+        UTF8["top_vertical"]: "city",
+        UTF8["bottom_vertical"]: "city",
+        UTF8["left_horizontal"]: "basement",
+        UTF8["right_horizontal"]: "basement",
+    },
+    "city": {
+        UTF8["top_vertical"]: "home",
+        UTF8["bottom_vertical"]: "home",
+    },
+    "basement": {
+        UTF8["left_horizontal"]: "home",
+        UTF8["right_horizontal"]: "home",
+    },
+}
+
+
+
+
+def _key_listener(world_state, areas, transitions, player_pos, running_flag, player, inventory_flag, redraw_flag):
+    import msvcrt
+    while running_flag[0]:
+        if msvcrt.kbhit():
+            keyboard = msvcrt.getwch()
+            if not keyboard:
+                continue
+            
+            if keyboard.lower() == 'w':
+                structure = world_state["structure"]
+                y, x = player_pos[0], player_pos[1]
+                if y > 1:
+                    structure._structure[y][x] = ' '
+                    y -= 1
+                    player_pos[0] = y
+                    structure._structure[y][x] = 'P'
+                    
+            elif keyboard.lower() == 's':
+                structure = world_state["structure"]
+                y, x = player_pos[0], player_pos[1]
+                if y < structure.height - 2:
+                    structure._structure[y][x] = ' '
+                    y += 1
+                    player_pos[0] = y
+                    structure._structure[y][x] = 'P'
+
+            elif keyboard.lower() == 'a':
+                structure = world_state["structure"]
+                y, x = player_pos[0], player_pos[1]
+                if x > 1:
+                    structure._structure[y][x] = ' '
+                    x -= 1
+                    player_pos[1] = x
+                    structure._structure[y][x] = 'P'
+
+            elif keyboard.lower() == 'd':
+                structure = world_state["structure"]
+                y, x = player_pos[0], player_pos[1]
+                if x < structure.width - 2:
+                    structure._structure[y][x] = ' '
+                    x += 1
+                    player_pos[1] = x
+                    structure._structure[y][x] = 'P'
+
+            elif keyboard.lower() == 'q':
+                running_flag[0] = False
+                break
+            elif keyboard.lower() == 'i' and not inventory_flag[0]:
+                _open_inventory_screen(player, inventory_flag, redraw_flag)
+            elif keyboard.lower() == 'e':
+                structure = world_state["structure"]
+                destination = _resolve_transition(
+                    structure,
+                    player_pos,
+                    world_state["name"],
+                    transitions,
+                )
+                if destination:
+                    _perform_transition(
+                        world_state,
+                        areas,
+                        destination,
+                        player_pos,
+                        redraw_flag,
+                    )
+        time.sleep(0.02)
+    
+    # end of _key_listener
+# Referenz (".\.specstory\history\2025-11-18_16-56Z-key-press-detection-for-player-movement-in-game.md")
+
+
+def _resolve_transition(structure, player_pos, area_name, transitions):
+    mapping = transitions.get(area_name, {})
+    if not mapping:
+        return None
+
+    y, x = player_pos
+    neighbors = [
+        (y - 1, x),
+        (y + 1, x),
+        (y, x - 1),
+        (y, x + 1),
+    ]
+
+    for ny, nx in neighbors:
+        if 0 <= ny < structure.height and 0 <= nx < structure.width:
+            symbol = structure._structure[ny][nx]
+            destination = mapping.get(symbol)
+            if destination:
+                return destination
+    return None
+
+
+def _perform_transition(world_state, areas, destination_name, player_pos, redraw_flag):
+    current_structure = world_state["structure"]
+    current_structure._structure[player_pos[0]][player_pos[1]] = ' '
+
+    new_structure = areas[destination_name]
+    spawn_row, spawn_col = _find_spawn_cell(
+        new_structure,
+        new_structure.get_spawn_position(),
+    )
+    new_structure._structure[spawn_row][spawn_col] = 'P'
+
+    player_pos[0] = spawn_row
+    player_pos[1] = spawn_col
+    world_state["structure"] = new_structure
+    world_state["name"] = destination_name
+    redraw_flag[0] = True
+
+
+def _find_spawn_cell(structure, preferred):
+    row = min(max(1, preferred[0]), structure.height - 2)
+    col = min(max(1, preferred[1]), structure.width - 2)
+    if structure._structure[row][col] == ' ':
+        return row, col
+
+    for i in range(1, structure.height - 1):
+        for j in range(1, structure.width - 1):
+            if structure._structure[i][j] == ' ':
+                return i, j
+    return 1, 1
+
+def _move_cursor(row: int, col: int):
+    # ANSI escape sequence to move cursor (1-based)
+    sys.stdout.write(f"\x1b[{row};{col}H")
+
+
+def _hide_cursor():
+    sys.stdout.write('\x1b[?25l')
+
+
+def _show_cursor():
+    sys.stdout.write('\x1b[?25h')
+
+
+def _open_inventory_screen(player: Player, inventory_flag, redraw_flag):
+    import msvcrt
+
+    inventory_flag[0] = True
+    os.system('cls' if os.name == 'nt' else 'clear')
+    player.open_inventory()
+    print("\nPress Esc to return to the game...")
+
+    while True:
+        if msvcrt.kbhit():
+            key = msvcrt.getwch()
+            if key == '\u001b':
+                break
+        time.sleep(0.02)
+
+    os.system('cls' if os.name == 'nt' else 'clear')
+    inventory_flag[0] = False
+    redraw_flag[0] = True
+
+
+def print_full(structure):
+    # Move to top-left and print full structure
+    sys.stdout.write('\x1b[H')
+    for row in structure._structure:
+        sys.stdout.write(''.join(row) + '\n')
+    sys.stdout.flush()
+
+
+def update_changes(structure, prev_structure):
+    # Only write characters that changed since prev_structure
+    for i, (prev_row, new_row) in enumerate(zip(prev_structure, structure._structure)):
+        for j, (pc, nc) in enumerate(zip(prev_row, new_row)):
+            if pc != nc:
+                _move_cursor(i + 1, j + 1)
+                sys.stdout.write(nc)
+    sys.stdout.flush()
+# Referenz (".\.specstory\history\2025-11-18_16-56Z-key-press-detection-for-player-movement-in-game.md")
+
+
+if __name__ == "__main__":
+    os.system('cls' if os.name == 'nt' else 'clear')
+    areas = {
+        "home": Home(height=12, width=36),
+        "basement": Basement(),
+        "city": City(),
+    }
+
+    world_state = {
+        "name": "home",
+        "structure": areas["home"],
+    }
+
+    player = Player(name="Player One")
+
+    spawn_row, spawn_col = _find_spawn_cell(
+        world_state["structure"],
+        world_state["structure"].get_spawn_position(),
+    )
+    world_state["structure"]._structure[spawn_row][spawn_col] = 'P'
+    player_pos = [spawn_row, spawn_col]
+
+    running = [True]
+    inventory_open = [False]
+    needs_redraw = [False]
+    listener = threading.Thread(
+        target=_key_listener,
+        args=(
+            world_state,
+            areas,
+            AREA_TRANSITIONS,
+            player_pos,
+            running,
+            player,
+            inventory_open,
+            needs_redraw,
+        ),
+        daemon=True,
+    )
+    listener.start()
+
+    _hide_cursor()
+    active_map = world_state["structure"]
+    print_full(active_map)
+    current_structure = [row.copy() for row in active_map._structure]
+
+    try:
+        while running[0]:
+            if inventory_open[0]:
+                time.sleep(0.05)
+                continue
+
+            active_map = world_state["structure"]
+
+            if needs_redraw[0]:
+                _hide_cursor()
+                print_full(active_map)
+                current_structure = [row.copy() for row in active_map._structure]
+                needs_redraw[0] = False
+                continue
+
+            if active_map._structure != current_structure:
+                update_changes(active_map, current_structure)
+                current_structure = [row.copy() for row in active_map._structure]
+            time.sleep(0.05)
+    except KeyboardInterrupt:
+        running[0] = False
+    finally:
+        _show_cursor()
+
+    sys.stdout.flush()
+    print("Exiting...")
+    
+```
+
+
+</details>
+</tool-use>
+
+---
+
+<tool-use data-tool-type="write" data-tool-name="copilot_applyPatch">
+<details>
+<summary>Tool use: **copilot_applyPatch** • Using "Apply Patch"</summary>
+
+```python
+import os
+import threading
+import time
+import sys
+from Home import Home, Basement, City, UTF8
+from Player import Player
+
+
+AREA_TRANSITIONS = {
+    "home": {
+        UTF8["top_vertical"]: "city",
+        UTF8["bottom_vertical"]: "city",
+        UTF8["left_horizontal"]: "basement",
+        UTF8["right_horizontal"]: "basement",
+    },
+    "city": {
+        UTF8["top_vertical"]: "home",
+        UTF8["bottom_vertical"]: "home",
+    },
+    "basement": {
+        UTF8["left_horizontal"]: "home",
+        UTF8["right_horizontal"]: "home",
+    },
+}
+
+
+
+
+def _key_listener(world_state, areas, transitions, player_pos, running_flag, player, inventory_flag, redraw_flag):
+    import msvcrt
+    while running_flag[0]:
+        if msvcrt.kbhit():
+            keyboard = msvcrt.getwch()
+            if not keyboard:
+                continue
+            
+            if keyboard.lower() == 'w':
+                structure = world_state["structure"]
+                y, x = player_pos[0], player_pos[1]
+                if y > 1:
+                    structure._structure[y][x] = ' '
+                    y -= 1
+                    player_pos[0] = y
+                    structure._structure[y][x] = 'P'
+                    
+            elif keyboard.lower() == 's':
+                structure = world_state["structure"]
+                y, x = player_pos[0], player_pos[1]
+                if y < structure.height - 2:
+                    structure._structure[y][x] = ' '
+                    y += 1
+                    player_pos[0] = y
+                    structure._structure[y][x] = 'P'
+
+            elif keyboard.lower() == 'a':
+                structure = world_state["structure"]
+                y, x = player_pos[0], player_pos[1]
+                if x > 1:
+                    structure._structure[y][x] = ' '
+                    x -= 1
+                    player_pos[1] = x
+                    structure._structure[y][x] = 'P'
+
+            elif keyboard.lower() == 'd':
+                structure = world_state["structure"]
+                y, x = player_pos[0], player_pos[1]
+                if x < structure.width - 2:
+                    structure._structure[y][x] = ' '
+                    x += 1
+                    player_pos[1] = x
+                    structure._structure[y][x] = 'P'
+
+            elif keyboard.lower() == 'q':
+                running_flag[0] = False
+                break
+            elif keyboard.lower() == 'i' and not inventory_flag[0]:
+                _open_inventory_screen(player, inventory_flag, redraw_flag)
+            elif keyboard.lower() == 'e':
+                structure = world_state["structure"]
+                destination = _resolve_transition(
+                    structure,
+                    player_pos,
+                    world_state["name"],
+                    transitions,
+                )
+                if destination:
+                    _perform_transition(
+                        world_state,
+                        areas,
+                        destination,
+                        player_pos,
+                        redraw_flag,
+                    )
+        time.sleep(0.02)
+    
+    # end of _key_listener
+# Referenz (".\.specstory\history\2025-11-18_16-56Z-key-press-detection-for-player-movement-in-game.md")
+
+
+def _resolve_transition(structure, player_pos, area_name, transitions):
+    mapping = transitions.get(area_name, {})
+    if not mapping:
+        return None
+
+    y, x = player_pos
+    neighbors = [
+        (y - 1, x),
+        (y + 1, x),
+        (y, x - 1),
+        (y, x + 1),
+    ]
+
+    for ny, nx in neighbors:
+        if 0 <= ny < structure.height and 0 <= nx < structure.width:
+            symbol = structure._structure[ny][nx]
+            destination = mapping.get(symbol)
+            if destination:
+                return destination
+    return None
+
+
+def _perform_transition(world_state, areas, destination_name, player_pos, redraw_flag):
+    current_structure = world_state["structure"]
+    current_structure._structure[player_pos[0]][player_pos[1]] = ' '
+
+    new_structure = areas[destination_name]
+    spawn_row, spawn_col = _find_spawn_cell(
+        new_structure,
+        new_structure.get_spawn_position(),
+    )
+    new_structure._structure[spawn_row][spawn_col] = 'P'
+
+    player_pos[0] = spawn_row
+    player_pos[1] = spawn_col
+    world_state["structure"] = new_structure
+    world_state["name"] = destination_name
+    redraw_flag[0] = True
+
+
+def _find_spawn_cell(structure, preferred):
+    row = min(max(1, preferred[0]), structure.height - 2)
+    col = min(max(1, preferred[1]), structure.width - 2)
+    if structure._structure[row][col] == ' ':
+        return row, col
+
+    for i in range(1, structure.height - 1):
+        for j in range(1, structure.width - 1):
+            if structure._structure[i][j] == ' ':
+                return i, j
+    return 1, 1
+
+def _move_cursor(row: int, col: int):
+    # ANSI escape sequence to move cursor (1-based)
+    sys.stdout.write(f"\x1b[{row};{col}H")
+
+
+def _hide_cursor():
+    sys.stdout.write('\x1b[?25l')
+
+
+def _show_cursor():
+    sys.stdout.write('\x1b[?25h')
+
+
+def _open_inventory_screen(player: Player, inventory_flag, redraw_flag):
+    import msvcrt
+
+    inventory_flag[0] = True
+    os.system('cls' if os.name == 'nt' else 'clear')
+    player.open_inventory()
+    print("\nPress Esc to return to the game...")
+
+    while True:
+        if msvcrt.kbhit():
+            key = msvcrt.getwch()
+            if key == '\u001b':
+                break
+        time.sleep(0.02)
+
+    os.system('cls' if os.name == 'nt' else 'clear')
+    inventory_flag[0] = False
+    redraw_flag[0] = True
+
+
+def print_full(structure):
+    # Clear screen, move to top-left, and print full structure
+    sys.stdout.write('\x1b[2J')
+    sys.stdout.write('\x1b[H')
+    for row in structure._structure:
+        sys.stdout.write(''.join(row) + '\n')
+    sys.stdout.flush()
+
+
+def update_changes(structure, prev_structure):
+    # Only write characters that changed since prev_structure
+    for i, (prev_row, new_row) in enumerate(zip(prev_structure, structure._structure)):
+        for j, (pc, nc) in enumerate(zip(prev_row, new_row)):
+            if pc != nc:
+                _move_cursor(i + 1, j + 1)
+                sys.stdout.write(nc)
+    sys.stdout.flush()
+# Referenz (".\.specstory\history\2025-11-18_16-56Z-key-press-detection-for-player-movement-in-game.md")
+
+
+if __name__ == "__main__":
+    os.system('cls' if os.name == 'nt' else 'clear')
+    areas = {
+        "home": Home(height=12, width=36),
+        "basement": Basement(),
+        "city": City(),
+    }
+
+    world_state = {
+        "name": "home",
+        "structure": areas["home"],
+    }
+
+    player = Player(name="Player One")
+
+    spawn_row, spawn_col = _find_spawn_cell(
+        world_state["structure"],
+        world_state["structure"].get_spawn_position(),
+    )
+    world_state["structure"]._structure[spawn_row][spawn_col] = 'P'
+    player_pos = [spawn_row, spawn_col]
+
+    running = [True]
+    inventory_open = [False]
+    needs_redraw = [False]
+    listener = threading.Thread(
+        target=_key_listener,
+        args=(
+            world_state,
+            areas,
+            AREA_TRANSITIONS,
+            player_pos,
+            running,
+            player,
+            inventory_open,
+            needs_redraw,
+        ),
+        daemon=True,
+    )
+    listener.start()
+
+    _hide_cursor()
+    active_map = world_state["structure"]
+    print_full(active_map)
+    current_structure = [row.copy() for row in active_map._structure]
+
+    try:
+        while running[0]:
+            if inventory_open[0]:
+                time.sleep(0.05)
+                continue
+
+            active_map = world_state["structure"]
+
+            if needs_redraw[0]:
+                _hide_cursor()
+                print_full(active_map)
+                current_structure = [row.copy() for row in active_map._structure]
+                needs_redraw[0] = False
+                continue
+
+            if active_map._structure != current_structure:
+                update_changes(active_map, current_structure)
+                current_structure = [row.copy() for row in active_map._structure]
+            time.sleep(0.05)
+    except KeyboardInterrupt:
+        running[0] = False
+    finally:
+        _show_cursor()
+
+    sys.stdout.flush()
+    print("Exiting...")
+    
+```
+
+
+</details>
+</tool-use>
+
+---
+
+<tool-use data-tool-type="task" data-tool-name="manage_todo_list">
+<details>
+<summary>Tool use: **manage_todo_list** • Using "Manage and track todo items for task planning"</summary>
+
+**Completed: *Implement location transitions with E key* (3/4)**
+
+- [x] Review current structure handling
+- [x] Add Basement and City structures
+- [x] Implement location transitions with E key
+- [ ] Test logic manually via reasoning
+
+</details>
+</tool-use>
+
+---
+
+<tool-use data-tool-type="task" data-tool-name="manage_todo_list">
+<details>
+<summary>Tool use: **manage_todo_list** • Using "Manage and track todo items for task planning"</summary>
+
+**Completed: *Test logic manually via reasoning* (4/4)**
+
+- [x] Review current structure handling
+- [x] Add Basement and City structures
+- [x] Implement location transitions with E key
+- [x] Test logic manually via reasoning
+
+</details>
+</tool-use>
+
+---
+
 **Planning multi-step approach****Identifying core components****Identifying required player file****Planning structure expansions****Marking task as in-progress****Confirming review completion****Designing multi-area structure system**
 
 I'm planning to create a base Structure class and derive Home, Basement, and City from it, each with defined layouts, doors, and spawn points. I'll implement adjacency and 'e' key detection for doors to enable transitions between areas, ensuring symmetrical entry and exit points, and update main to manage current area and player position dynamically as the player moves through these connected maps.**Planning area switching logic and concurrency**
 
-I'm organizing functions to handle player adjacency to doors and triggering area transitions on 'e' key press, updating the current structure and player position properly while managing concurrency between input listener and rendering. I'll also adapt main loop and helper methods to support dynamic structures and consistent spawn positions across Home, City, and Basement.**Planning final integration steps**
-```
+I'm organizing functions to handle player adjacency to doors and triggering area transitions on 'e' key press, updating the current structure and player position properly while managing concurrency between input listener and rendering. I'll also adapt main loop and helper methods to support dynamic structures and consistent spawn positions across Home, City, and Basement.**Planning final integration steps****Ensuring safe text placement and adding spawn position method**
 
-```
-**Ensuring safe text placement and adding spawn position method**
+I’m confirming that text writing in the Basement doesn’t overwrite walls by checking indexes and dimensions. I’ll verify `_empty_room` is properly imported and defined. I’m also planning to add a `get_spawn_position` method to the base `Structure` class to help retrieve entry points cleanly when placing the player after transitions, then update the relevant files with this change.**Verifying text placement and boundaries****Planning area transition refactor**
 
-I’m confirming that text writing in the Basement doesn’t overwrite walls by checking indexes and dimensions. I’ll verify `_empty_room` is properly imported and defined. I’m also planning to add a `get_spawn_position` method to the base `Structure` class to help retrieve entry points cleanly when placing the player after transitions, then update the relevant files with this change.
-```
-
-```
-**Verifying text placement and boundaries****Planning area transition refactor**
-
-I'll redesign the main code to support area transitions by updating `_key_listener` to accept full world state and transition info, adding helpers to handle transitions and player placement, and restructuring how the current map and player position are tracked within the game loop for smooth area changes. This involves careful coordination of world state mutation, area definitions, and redraw logic to keep everything consistent.
-```
-
-```
-**Planning comprehensive refactor for world_state integration**
+I'll redesign the main code to support area transitions by updating `_key_listener` to accept full world state and transition info, adding helpers to handle transitions and player placement, and restructuring how the current map and player position are tracked within the game loop for smooth area changes. This involves careful coordination of world state mutation, area definitions, and redraw logic to keep everything consistent.**Planning comprehensive refactor for world_state integration**
 
 I’m mapping out updates to replace the old `home` variable with `world_state["structure"]` throughout the code, including adjusting function signatures like `_open_inventory_screen` and `print_full`. I also need to add new helper functions for transitions and spawning, decide where to insert them, and ensure consistent usage in key listener and main blocks. Next, I’ll carefully update these elements to unify the world state handling.**Restructuring main execution and updating functions**
 
-I'll update the main block to instantiate areas and world state more flexibly, replacing hardcoded "home" references; adjust `_open_inventory_screen` to drop the unused parameter; ensure `print_full` and `update_changes` work with general structure types; define helper `_find_spawn_cell`; and carefully handle structure copying and redraw logic for smooth state updates.
-```
+I'll update the main block to instantiate areas and world state more flexibly, replacing hardcoded "home" references; adjust `_open_inventory_screen` to drop the unused parameter; ensure `print_full` and `update_changes` work with general structure types; define helper `_find_spawn_cell`; and carefully handle structure copying and redraw logic for smooth state updates.**Ensuring map transitions and screen clearing**
 
-```
-**Ensuring map transitions and screen clearing**
-
-I'm double-checking all helper functions and map handling to make sure area transitions keep doors and walkways consistent. I'm also adding a screen-clear command before full redraws to prevent leftover lines when switching to smaller map areas, which should keep the display clean even if it might flicker a bit.
-```
-
-```
-**Verifying game area and transition logic****Reasoning about test verification****Summarizing update details and next steps**
+I'm double-checking all helper functions and map handling to make sure area transitions keep doors and walkways consistent. I'm also adding a screen-clear command before full redraws to prevent leftover lines when switching to smaller map areas, which should keep the display clean even if it might flicker a bit.**Verifying game area and transition logic****Reasoning about test verification****Summarizing update details and next steps**
 
 I'll clarify the key code changes across `Home.py` and `main.py`, describing new classes, multi-area transitions, and door interaction logic involving the E key. I'll highlight that no tests have been run and recommend manual verification by running the main script and adding unique area interactions as future improvements. I'll also explain the transition detection mechanics and emphasize careful handling of door characters to avoid unintended triggers.**Updates**
 - `Home.py`: replaced the ad-hoc home layout with a reusable `Structure` base, keeping the UTF-8 border helpers, and added fully featured `Home`, `Basement`, and `City` classes complete with door glyphs, spawn points, and simple thematic decorations.
@@ -61,7 +1279,7 @@ I'll clarify the key code changes across `Home.py` and `main.py`, describing new
 
 ---
 
-_**User (2025-11-27 15:11Z)**_
+_**User (2025-11-27 15:16Z)**_
 
 Overall it is well implemented just some small things to change. Firstly the Home/Basement/City Indicator should be above the grid. so that the user can not walk on them also the spawning locations when changing from one area to another should be at the points where you can enter them. 
 
@@ -69,7 +1287,1239 @@ Overall it is well implemented just some small things to change. Firstly the Hom
 
 _**Agent (model copilot/gpt-5.1-codex)**_
 
+<tool-use data-tool-type="task" data-tool-name="manage_todo_list">
+<details>
+<summary>Tool use: **manage_todo_list** • Using "Manage and track todo items for task planning"</summary>
 
+**Created 3 todos**
+
+- [ ] Review rendering of area labels
+- [ ] Align spawn points with entry gates
+- [ ] Verify logic reasoning
+
+</details>
+</tool-use>
+
+---
+
+<tool-use data-tool-type="write" data-tool-name="copilot_applyPatch">
+<details>
+<summary>Tool use: **copilot_applyPatch** • Using "Apply Patch"</summary>
+
+```python
+UTF8 = {
+    "horizontal_line": "\u2501",
+    "vertical_line": "\u2503",
+    "top_left_corner": "\u250F",
+    "top_right_corner": "\u2513",
+    "bottom_left_corner": "\u2517",
+    "bottom_right_corner": "\u251B",
+    "top_vertical": "\u2579",
+    "bottom_vertical": "\u257B",
+    "left_horizontal": "\u2578",
+    "right_horizontal": "\u257A",
+}
+
+
+def _empty_room(height, width):
+    structure = []
+    for i in range(height):
+        row = []
+        for j in range(width):
+            if i == 0 or i == height - 1:
+                row.append(UTF8["horizontal_line"])
+            elif j == 0 or j == width - 1:
+                row.append(UTF8["vertical_line"])
+            else:
+                row.append(" ")
+        structure.append(row)
+    structure[0][0] = UTF8["top_left_corner"]
+    structure[0][width - 1] = UTF8["top_right_corner"]
+    structure[height - 1][0] = UTF8["bottom_left_corner"]
+    structure[height - 1][width - 1] = UTF8["bottom_right_corner"]
+    return structure
+
+
+class Structure:
+    def __init__(self, name, height, width, entry_point=None):
+        self.name = name
+        self.height = height
+        self.width = width
+        self.entry_point = entry_point or (height // 2, width // 2)
+        self.portals = {}
+        self.entry_points = {}
+        self._structure = self._build_structure(height, width)
+
+    def _build_structure(self, height, width):
+        raise NotImplementedError
+
+    def register_portal(self, coord, destination, entry_key):
+        self.portals[coord] = {"destination": destination, "entry_key": entry_key}
+
+    def register_entry_point(self, entry_key, coord):
+        self.entry_points[entry_key] = coord
+
+    def get_portal_destination(self, coord):
+        data = self.portals.get(coord)
+        if not data:
+            return None
+        return data["destination"], data["entry_key"]
+
+    def get_entry_spawn(self, entry_key):
+        return self.entry_points.get(entry_key, self.entry_point)
+
+    def get_spawn_position(self):
+        return self.entry_point
+
+    def print_structure(self):
+        print(f"{self.name}:")
+        for row in self._structure:
+            print("".join(row))
+
+
+class Home(Structure):
+    def __init__(self, height=12, width=36):
+        entry_point = (height // 2, width // 2)
+        super().__init__("Home", height, width, entry_point=entry_point)
+
+    def _build_structure(self, height, width):
+        structure = _empty_room(height, width)
+
+        gate_row_top = max(1, height // 2 - 1)
+        gate_row_bottom = min(height - 2, gate_row_top + 1)
+        structure[gate_row_top][width - 1] = UTF8["top_vertical"]
+        structure[gate_row_bottom][width - 1] = UTF8["bottom_vertical"]
+
+        stair_col_left = max(1, width // 2 - 1)
+        stair_col_right = min(width - 2, stair_col_left + 1)
+        structure[height - 1][stair_col_left] = UTF8["left_horizontal"]
+        structure[height - 1][stair_col_right] = UTF8["right_horizontal"]
+
+        label = "Home Sweet Home"
+        start_col = max(2, (width - len(label)) // 2)
+        for idx, char in enumerate(label):
+            if start_col + idx < width - 2:
+                structure[2][start_col + idx] = char
+
+        return structure
+
+
+class Basement(Structure):
+    def __init__(self, height=10, width=32):
+        entry_point = (height - 3, width // 2)
+        super().__init__("Basement", height, width, entry_point=entry_point)
+
+    def _build_structure(self, height, width):
+        structure = _empty_room(height, width)
+
+        stair_col_left = max(1, width // 2 - 1)
+        stair_col_right = min(width - 2, stair_col_left + 1)
+        structure[0][stair_col_left] = UTF8["left_horizontal"]
+        structure[0][stair_col_right] = UTF8["right_horizontal"]
+
+        for idx, char in enumerate("Storage"[:width - 4]):
+            structure[3][2 + idx] = char
+
+        for idx, char in enumerate("Workshop"[:width - 4]):
+            structure[5][2 + idx] = char
+
+        return structure
+
+
+class City(Structure):
+    def __init__(self, height=14, width=48):
+        entry_point = (height // 2, 3)
+        super().__init__("City", height, width, entry_point=entry_point)
+
+    def _build_structure(self, height, width):
+        structure = _empty_room(height, width)
+
+        gate_row_top = max(1, height // 2 - 1)
+        gate_row_bottom = min(height - 2, gate_row_top + 1)
+        structure[gate_row_top][0] = UTF8["top_vertical"]
+        structure[gate_row_bottom][0] = UTF8["bottom_vertical"]
+
+        road_row = height // 2
+        for col in range(1, width - 1):
+            if structure[road_row][col] == " ":
+                structure[road_row][col] = "="
+
+        skyline = "City Center"
+        start_col = max(2, (width - len(skyline)) // 2)
+        for idx, char in enumerate(skyline):
+            if start_col + idx < width - 2:
+                structure[1][start_col + idx] = char
+
+        return structure
+
+
+
+```
+
+
+</details>
+</tool-use>
+
+---
+
+<tool-use data-tool-type="write" data-tool-name="copilot_applyPatch">
+<details>
+<summary>Tool use: **copilot_applyPatch** • Using "Apply Patch"</summary>
+
+```python
+UTF8 = {
+    "horizontal_line": "\u2501",
+    "vertical_line": "\u2503",
+    "top_left_corner": "\u250F",
+    "top_right_corner": "\u2513",
+    "bottom_left_corner": "\u2517",
+    "bottom_right_corner": "\u251B",
+    "top_vertical": "\u2579",
+    "bottom_vertical": "\u257B",
+    "left_horizontal": "\u2578",
+    "right_horizontal": "\u257A",
+}
+
+
+def _empty_room(height, width):
+    structure = []
+    for i in range(height):
+        row = []
+        for j in range(width):
+            if i == 0 or i == height - 1:
+                row.append(UTF8["horizontal_line"])
+            elif j == 0 or j == width - 1:
+                row.append(UTF8["vertical_line"])
+            else:
+                row.append(" ")
+        structure.append(row)
+    structure[0][0] = UTF8["top_left_corner"]
+    structure[0][width - 1] = UTF8["top_right_corner"]
+    structure[height - 1][0] = UTF8["bottom_left_corner"]
+    structure[height - 1][width - 1] = UTF8["bottom_right_corner"]
+    return structure
+
+
+class Structure:
+    def __init__(self, name, height, width, entry_point=None):
+        self.name = name
+        self.height = height
+        self.width = width
+        self.entry_point = entry_point or (height // 2, width // 2)
+        self.portals = {}
+        self.entry_points = {}
+        self._structure = self._build_structure(height, width)
+
+    def _build_structure(self, height, width):
+        raise NotImplementedError
+
+    def register_portal(self, coord, destination, entry_key):
+        self.portals[coord] = {"destination": destination, "entry_key": entry_key}
+
+    def register_entry_point(self, entry_key, coord):
+        self.entry_points[entry_key] = coord
+
+    def get_portal_destination(self, coord):
+        data = self.portals.get(coord)
+        if not data:
+            return None
+        return data["destination"], data["entry_key"]
+
+    def get_entry_spawn(self, entry_key):
+        return self.entry_points.get(entry_key, self.entry_point)
+
+    def get_spawn_position(self):
+        return self.entry_point
+
+    def print_structure(self):
+        print(f"{self.name}:")
+        for row in self._structure:
+            print("".join(row))
+
+
+class Home(Structure):
+    def __init__(self, height=12, width=36):
+        self._city_gate_top = max(1, height // 2 - 1)
+        self._city_gate_bottom = min(height - 2, self._city_gate_top + 1)
+        self._basement_left = max(1, width // 2 - 1)
+        self._basement_right = min(width - 2, self._basement_left + 1)
+        entry_point = (height // 2, width // 2)
+        super().__init__("Home", height, width, entry_point=entry_point)
+        self._register_connections()
+
+    def _build_structure(self, height, width):
+        structure = _empty_room(height, width)
+
+        structure[self._city_gate_top][width - 1] = UTF8["top_vertical"]
+        structure[self._city_gate_bottom][width - 1] = UTF8["bottom_vertical"]
+
+        structure[height - 1][self._basement_left] = UTF8["left_horizontal"]
+        structure[height - 1][self._basement_right] = UTF8["right_horizontal"]
+
+        return structure
+
+    def _register_connections(self):
+        self.register_portal(
+            (self._city_gate_top, self.width - 1),
+            "city",
+            "city_west_top",
+        )
+        self.register_portal(
+            (self._city_gate_bottom, self.width - 1),
+            "city",
+            "city_west_bottom",
+        )
+        self.register_portal(
+            (self.height - 1, self._basement_left),
+            "basement",
+            "basement_north_left",
+        )
+        self.register_portal(
+            (self.height - 1, self._basement_right),
+            "basement",
+            "basement_north_right",
+        )
+
+        self.register_entry_point(
+            "home_east_top",
+            (self._city_gate_top, self.width - 2),
+        )
+        self.register_entry_point(
+            "home_east_bottom",
+            (self._city_gate_bottom, self.width - 2),
+        )
+        self.register_entry_point(
+            "home_south_left",
+            (self.height - 2, self._basement_left),
+        )
+        self.register_entry_point(
+            "home_south_right",
+            (self.height - 2, self._basement_right),
+        )
+
+
+class Basement(Structure):
+    def __init__(self, height=10, width=32):
+        entry_point = (height - 3, width // 2)
+        super().__init__("Basement", height, width, entry_point=entry_point)
+
+    def _build_structure(self, height, width):
+        structure = _empty_room(height, width)
+
+        stair_col_left = max(1, width // 2 - 1)
+        stair_col_right = min(width - 2, stair_col_left + 1)
+        structure[0][stair_col_left] = UTF8["left_horizontal"]
+        structure[0][stair_col_right] = UTF8["right_horizontal"]
+
+        for idx, char in enumerate("Storage"[:width - 4]):
+            structure[3][2 + idx] = char
+
+        for idx, char in enumerate("Workshop"[:width - 4]):
+            structure[5][2 + idx] = char
+
+        return structure
+
+
+class City(Structure):
+    def __init__(self, height=14, width=48):
+        entry_point = (height // 2, 3)
+        super().__init__("City", height, width, entry_point=entry_point)
+
+    def _build_structure(self, height, width):
+        structure = _empty_room(height, width)
+
+        gate_row_top = max(1, height // 2 - 1)
+        gate_row_bottom = min(height - 2, gate_row_top + 1)
+        structure[gate_row_top][0] = UTF8["top_vertical"]
+        structure[gate_row_bottom][0] = UTF8["bottom_vertical"]
+
+        road_row = height // 2
+        for col in range(1, width - 1):
+            if structure[road_row][col] == " ":
+                structure[road_row][col] = "="
+
+        skyline = "City Center"
+        start_col = max(2, (width - len(skyline)) // 2)
+        for idx, char in enumerate(skyline):
+            if start_col + idx < width - 2:
+                structure[1][start_col + idx] = char
+
+        return structure
+
+
+
+```
+
+
+</details>
+</tool-use>
+
+---
+
+<tool-use data-tool-type="write" data-tool-name="copilot_applyPatch">
+<details>
+<summary>Tool use: **copilot_applyPatch** • Using "Apply Patch"</summary>
+
+```python
+UTF8 = {
+    "horizontal_line": "\u2501",
+    "vertical_line": "\u2503",
+    "top_left_corner": "\u250F",
+    "top_right_corner": "\u2513",
+    "bottom_left_corner": "\u2517",
+    "bottom_right_corner": "\u251B",
+    "top_vertical": "\u2579",
+    "bottom_vertical": "\u257B",
+    "left_horizontal": "\u2578",
+    "right_horizontal": "\u257A",
+}
+
+
+def _empty_room(height, width):
+    structure = []
+    for i in range(height):
+        row = []
+        for j in range(width):
+            if i == 0 or i == height - 1:
+                row.append(UTF8["horizontal_line"])
+            elif j == 0 or j == width - 1:
+                row.append(UTF8["vertical_line"])
+            else:
+                row.append(" ")
+        structure.append(row)
+    structure[0][0] = UTF8["top_left_corner"]
+    structure[0][width - 1] = UTF8["top_right_corner"]
+    structure[height - 1][0] = UTF8["bottom_left_corner"]
+    structure[height - 1][width - 1] = UTF8["bottom_right_corner"]
+    return structure
+
+
+class Structure:
+    def __init__(self, name, height, width, entry_point=None):
+        self.name = name
+        self.height = height
+        self.width = width
+        self.entry_point = entry_point or (height // 2, width // 2)
+        self.portals = {}
+        self.entry_points = {}
+        self._structure = self._build_structure(height, width)
+
+    def _build_structure(self, height, width):
+        raise NotImplementedError
+
+    def register_portal(self, coord, destination, entry_key):
+        self.portals[coord] = {"destination": destination, "entry_key": entry_key}
+
+    def register_entry_point(self, entry_key, coord):
+        self.entry_points[entry_key] = coord
+
+    def get_portal_destination(self, coord):
+        data = self.portals.get(coord)
+        if not data:
+            return None
+        return data["destination"], data["entry_key"]
+
+    def get_entry_spawn(self, entry_key):
+        return self.entry_points.get(entry_key, self.entry_point)
+
+    def get_spawn_position(self):
+        return self.entry_point
+
+    def print_structure(self):
+        print(f"{self.name}:")
+        for row in self._structure:
+            print("".join(row))
+
+
+class Home(Structure):
+    def __init__(self, height=12, width=36):
+        self._city_gate_top = max(1, height // 2 - 1)
+        self._city_gate_bottom = min(height - 2, self._city_gate_top + 1)
+        self._basement_left = max(1, width // 2 - 1)
+        self._basement_right = min(width - 2, self._basement_left + 1)
+        entry_point = (height // 2, width // 2)
+        super().__init__("Home", height, width, entry_point=entry_point)
+        self._register_connections()
+
+    def _build_structure(self, height, width):
+        structure = _empty_room(height, width)
+
+        structure[self._city_gate_top][width - 1] = UTF8["top_vertical"]
+        structure[self._city_gate_bottom][width - 1] = UTF8["bottom_vertical"]
+
+        structure[height - 1][self._basement_left] = UTF8["left_horizontal"]
+        structure[height - 1][self._basement_right] = UTF8["right_horizontal"]
+
+        return structure
+
+    def _register_connections(self):
+        self.register_portal(
+            (self._city_gate_top, self.width - 1),
+            "city",
+            "city_west_top",
+        )
+        self.register_portal(
+            (self._city_gate_bottom, self.width - 1),
+            "city",
+            "city_west_bottom",
+        )
+        self.register_portal(
+            (self.height - 1, self._basement_left),
+            "basement",
+            "basement_north_left",
+        )
+        self.register_portal(
+            (self.height - 1, self._basement_right),
+            "basement",
+            "basement_north_right",
+        )
+
+        self.register_entry_point(
+            "home_east_top",
+            (self._city_gate_top, self.width - 2),
+        )
+        self.register_entry_point(
+            "home_east_bottom",
+            (self._city_gate_bottom, self.width - 2),
+        )
+        self.register_entry_point(
+            "home_south_left",
+            (self.height - 2, self._basement_left),
+        )
+        self.register_entry_point(
+            "home_south_right",
+            (self.height - 2, self._basement_right),
+        )
+
+
+class Basement(Structure):
+    def __init__(self, height=10, width=32):
+        self._stair_left = max(1, width // 2 - 1)
+        self._stair_right = min(width - 2, self._stair_left + 1)
+        entry_point = (height - 3, width // 2)
+        super().__init__("Basement", height, width, entry_point=entry_point)
+        self._register_connections()
+
+    def _build_structure(self, height, width):
+        structure = _empty_room(height, width)
+
+        structure[0][self._stair_left] = UTF8["left_horizontal"]
+        structure[0][self._stair_right] = UTF8["right_horizontal"]
+
+        for idx, char in enumerate("Storage"[:width - 4]):
+            structure[3][2 + idx] = char
+
+        for idx, char in enumerate("Workshop"[:width - 4]):
+            structure[5][2 + idx] = char
+
+        return structure
+
+    def _register_connections(self):
+        self.register_portal(
+            (0, self._stair_left),
+            "home",
+            "home_south_left",
+        )
+        self.register_portal(
+            (0, self._stair_right),
+            "home",
+            "home_south_right",
+        )
+
+        self.register_entry_point(
+            "basement_north_left",
+            (1, self._stair_left),
+        )
+        self.register_entry_point(
+            "basement_north_right",
+            (1, self._stair_right),
+        )
+
+
+class City(Structure):
+    def __init__(self, height=14, width=48):
+        self._gate_row_top = max(1, height // 2 - 1)
+        self._gate_row_bottom = min(height - 2, self._gate_row_top + 1)
+        entry_point = (height // 2, 3)
+        super().__init__("City", height, width, entry_point=entry_point)
+        self._register_connections()
+
+    def _build_structure(self, height, width):
+        structure = _empty_room(height, width)
+
+        structure[self._gate_row_top][0] = UTF8["top_vertical"]
+        structure[self._gate_row_bottom][0] = UTF8["bottom_vertical"]
+
+        road_row = height // 2
+        for col in range(1, width - 1):
+            if structure[road_row][col] == " ":
+                structure[road_row][col] = "="
+
+        skyline = "City Center"
+        start_col = max(2, (width - len(skyline)) // 2)
+        for idx, char in enumerate(skyline):
+            if start_col + idx < width - 2:
+                structure[1][start_col + idx] = char
+
+        return structure
+
+    def _register_connections(self):
+        self.register_portal(
+            (self._gate_row_top, 0),
+            "home",
+            "home_east_top",
+        )
+        self.register_portal(
+            (self._gate_row_bottom, 0),
+            "home",
+            "home_east_bottom",
+        )
+
+        self.register_entry_point(
+            "city_west_top",
+            (self._gate_row_top, 1),
+        )
+        self.register_entry_point(
+            "city_west_bottom",
+            (self._gate_row_bottom, 1),
+        )
+
+
+
+```
+
+
+</details>
+</tool-use>
+
+---
+
+<tool-use data-tool-type="read" data-tool-name="copilot_readFile">
+<details>
+<summary>Tool use: **copilot_readFile** • Reading [](file:///c%3A/Users/marlo/OneDrive/Desktop/Github/OTH_Python_Game/main.py)</summary>
+
+
+Read [](file:///c%3A/Users/marlo/OneDrive/Desktop/Github/OTH_Python_Game/main.py)
+
+</details>
+</tool-use>
+
+---
+
+<tool-use data-tool-type="write" data-tool-name="copilot_applyPatch">
+<details>
+<summary>Tool use: **copilot_applyPatch** • Using "Apply Patch"</summary>
+
+```python
+import os
+import threading
+import time
+import sys
+from Home import Home, Basement, City
+from Player import Player
+
+
+
+def _key_listener(world_state, areas, player_pos, running_flag, player, inventory_flag, redraw_flag):
+    import msvcrt
+    while running_flag[0]:
+        if msvcrt.kbhit():
+            keyboard = msvcrt.getwch()
+            if not keyboard:
+                continue
+            
+            if keyboard.lower() == 'w':
+                structure = world_state["structure"]
+                y, x = player_pos[0], player_pos[1]
+                if y > 1:
+                    structure._structure[y][x] = ' '
+                    y -= 1
+                    player_pos[0] = y
+                    structure._structure[y][x] = 'P'
+                    
+            elif keyboard.lower() == 's':
+                structure = world_state["structure"]
+                y, x = player_pos[0], player_pos[1]
+                if y < structure.height - 2:
+                    structure._structure[y][x] = ' '
+                    y += 1
+                    player_pos[0] = y
+                    structure._structure[y][x] = 'P'
+
+            elif keyboard.lower() == 'a':
+                structure = world_state["structure"]
+                y, x = player_pos[0], player_pos[1]
+                if x > 1:
+                    structure._structure[y][x] = ' '
+                    x -= 1
+                    player_pos[1] = x
+                    structure._structure[y][x] = 'P'
+
+            elif keyboard.lower() == 'd':
+                structure = world_state["structure"]
+                y, x = player_pos[0], player_pos[1]
+                if x < structure.width - 2:
+                    structure._structure[y][x] = ' '
+                    x += 1
+                    player_pos[1] = x
+                    structure._structure[y][x] = 'P'
+
+            elif keyboard.lower() == 'q':
+                running_flag[0] = False
+                break
+            elif keyboard.lower() == 'i' and not inventory_flag[0]:
+                _open_inventory_screen(player, inventory_flag, redraw_flag)
+            elif keyboard.lower() == 'e':
+                structure = world_state["structure"]
+                destination = _resolve_transition(structure, player_pos)
+                if destination:
+                    _perform_transition(
+                        world_state,
+                        areas,
+                        destination,
+                        player_pos,
+                        redraw_flag,
+                    )
+        time.sleep(0.02)
+    
+    # end of _key_listener
+# Referenz (".\.specstory\history\2025-11-18_16-56Z-key-press-detection-for-player-movement-in-game.md")
+
+
+def _resolve_transition(structure, player_pos):
+    y, x = player_pos
+    neighbors = [
+        (y - 1, x),
+        (y + 1, x),
+        (y, x - 1),
+        (y, x + 1),
+    ]
+
+    for ny, nx in neighbors:
+        if 0 <= ny < structure.height and 0 <= nx < structure.width:
+            destination = structure.get_portal_destination((ny, nx))
+            if destination:
+                return destination
+    return None
+
+
+def _perform_transition(world_state, areas, destination_info, player_pos, redraw_flag):
+    current_structure = world_state["structure"]
+    current_structure._structure[player_pos[0]][player_pos[1]] = ' '
+
+    destination_name, entry_key = destination_info
+    new_structure = areas[destination_name]
+    spawn_row, spawn_col = _find_spawn_cell(
+        new_structure,
+        new_structure.get_entry_spawn(entry_key),
+    )
+    new_structure._structure[spawn_row][spawn_col] = 'P'
+
+    player_pos[0] = spawn_row
+    player_pos[1] = spawn_col
+    world_state["structure"] = new_structure
+    world_state["name"] = destination_name
+    redraw_flag[0] = True
+
+
+def _find_spawn_cell(structure, preferred):
+    row = min(max(1, preferred[0]), structure.height - 2)
+    col = min(max(1, preferred[1]), structure.width - 2)
+    if structure._structure[row][col] == ' ':
+        return row, col
+
+    for i in range(1, structure.height - 1):
+        for j in range(1, structure.width - 1):
+            if structure._structure[i][j] == ' ':
+                return i, j
+    return 1, 1
+
+def _move_cursor(row: int, col: int):
+    # ANSI escape sequence to move cursor (1-based)
+    sys.stdout.write(f"\x1b[{row};{col}H")
+
+
+def _hide_cursor():
+    sys.stdout.write('\x1b[?25l')
+
+
+def _show_cursor():
+    sys.stdout.write('\x1b[?25h')
+
+
+def _open_inventory_screen(player: Player, inventory_flag, redraw_flag):
+    import msvcrt
+
+    inventory_flag[0] = True
+    os.system('cls' if os.name == 'nt' else 'clear')
+    player.open_inventory()
+    print("\nPress Esc to return to the game...")
+
+    while True:
+        if msvcrt.kbhit():
+            key = msvcrt.getwch()
+            if key == '\u001b':
+                break
+        time.sleep(0.02)
+
+    os.system('cls' if os.name == 'nt' else 'clear')
+    inventory_flag[0] = False
+    redraw_flag[0] = True
+
+
+def print_full(structure):
+    # Clear screen, move to top-left, and print full structure with header
+    sys.stdout.write('\x1b[2J')
+    sys.stdout.write('\x1b[H')
+    sys.stdout.write(f"{structure.name}\n")
+    for row in structure._structure:
+        sys.stdout.write(''.join(row) + '\n')
+    sys.stdout.flush()
+
+
+def update_changes(structure, prev_structure):
+    # Only write characters that changed since prev_structure
+    row_offset = 1  # account for header line that sits above the grid
+    for i, (prev_row, new_row) in enumerate(zip(prev_structure, structure._structure)):
+        for j, (pc, nc) in enumerate(zip(prev_row, new_row)):
+            if pc != nc:
+                _move_cursor(i + 1 + row_offset, j + 1)
+                sys.stdout.write(nc)
+    sys.stdout.flush()
+# Referenz (".\.specstory\history\2025-11-18_16-56Z-key-press-detection-for-player-movement-in-game.md")
+
+
+if __name__ == "__main__":
+    os.system('cls' if os.name == 'nt' else 'clear')
+    areas = {
+        "home": Home(height=12, width=36),
+        "basement": Basement(),
+        "city": City(),
+    }
+
+    world_state = {
+        "name": "home",
+        "structure": areas["home"],
+    }
+
+    player = Player(name="Player One")
+
+    spawn_row, spawn_col = _find_spawn_cell(
+        world_state["structure"],
+        world_state["structure"].get_spawn_position(),
+    )
+    world_state["structure"]._structure[spawn_row][spawn_col] = 'P'
+    player_pos = [spawn_row, spawn_col]
+
+    running = [True]
+    inventory_open = [False]
+    needs_redraw = [False]
+    listener = threading.Thread(
+        target=_key_listener,
+        args=(
+            world_state,
+            areas,
+            AREA_TRANSITIONS,
+            player_pos,
+            running,
+            player,
+            inventory_open,
+            needs_redraw,
+        ),
+        daemon=True,
+    )
+    listener.start()
+
+    _hide_cursor()
+    active_map = world_state["structure"]
+    print_full(active_map)
+    current_structure = [row.copy() for row in active_map._structure]
+
+    try:
+        while running[0]:
+            if inventory_open[0]:
+                time.sleep(0.05)
+                continue
+
+            active_map = world_state["structure"]
+
+            if needs_redraw[0]:
+                _hide_cursor()
+                print_full(active_map)
+                current_structure = [row.copy() for row in active_map._structure]
+                needs_redraw[0] = False
+                continue
+
+            if active_map._structure != current_structure:
+                update_changes(active_map, current_structure)
+                current_structure = [row.copy() for row in active_map._structure]
+            time.sleep(0.05)
+    except KeyboardInterrupt:
+        running[0] = False
+    finally:
+        _show_cursor()
+
+    sys.stdout.flush()
+    print("Exiting...")
+    
+```
+
+
+</details>
+</tool-use>
+
+---
+
+<tool-use data-tool-type="search" data-tool-name="copilot_findTextInFiles">
+<details>
+<summary>Tool use: **copilot_findTextInFiles** • Searching for text `AREA_TRANSITIONS` (`**/main.py`)</summary>
+
+
+Searched for text `AREA_TRANSITIONS` (`**/main.py`), 1 result
+
+</details>
+</tool-use>
+
+---
+
+<tool-use data-tool-type="write" data-tool-name="copilot_applyPatch">
+<details>
+<summary>Tool use: **copilot_applyPatch** • Using "Apply Patch"</summary>
+
+```python
+import os
+import threading
+import time
+import sys
+from Home import Home, Basement, City
+from Player import Player
+
+
+
+def _key_listener(world_state, areas, player_pos, running_flag, player, inventory_flag, redraw_flag):
+    import msvcrt
+    while running_flag[0]:
+        if msvcrt.kbhit():
+            keyboard = msvcrt.getwch()
+            if not keyboard:
+                continue
+            
+            if keyboard.lower() == 'w':
+                structure = world_state["structure"]
+                y, x = player_pos[0], player_pos[1]
+                if y > 1:
+                    structure._structure[y][x] = ' '
+                    y -= 1
+                    player_pos[0] = y
+                    structure._structure[y][x] = 'P'
+                    
+            elif keyboard.lower() == 's':
+                structure = world_state["structure"]
+                y, x = player_pos[0], player_pos[1]
+                if y < structure.height - 2:
+                    structure._structure[y][x] = ' '
+                    y += 1
+                    player_pos[0] = y
+                    structure._structure[y][x] = 'P'
+
+            elif keyboard.lower() == 'a':
+                structure = world_state["structure"]
+                y, x = player_pos[0], player_pos[1]
+                if x > 1:
+                    structure._structure[y][x] = ' '
+                    x -= 1
+                    player_pos[1] = x
+                    structure._structure[y][x] = 'P'
+
+            elif keyboard.lower() == 'd':
+                structure = world_state["structure"]
+                y, x = player_pos[0], player_pos[1]
+                if x < structure.width - 2:
+                    structure._structure[y][x] = ' '
+                    x += 1
+                    player_pos[1] = x
+                    structure._structure[y][x] = 'P'
+
+            elif keyboard.lower() == 'q':
+                running_flag[0] = False
+                break
+            elif keyboard.lower() == 'i' and not inventory_flag[0]:
+                _open_inventory_screen(player, inventory_flag, redraw_flag)
+            elif keyboard.lower() == 'e':
+                structure = world_state["structure"]
+                destination = _resolve_transition(structure, player_pos)
+                if destination:
+                    _perform_transition(
+                        world_state,
+                        areas,
+                        destination,
+                        player_pos,
+                        redraw_flag,
+                    )
+        time.sleep(0.02)
+    
+    # end of _key_listener
+# Referenz (".\.specstory\history\2025-11-18_16-56Z-key-press-detection-for-player-movement-in-game.md")
+
+
+def _resolve_transition(structure, player_pos):
+    y, x = player_pos
+    neighbors = [
+        (y - 1, x),
+        (y + 1, x),
+        (y, x - 1),
+        (y, x + 1),
+    ]
+
+    for ny, nx in neighbors:
+        if 0 <= ny < structure.height and 0 <= nx < structure.width:
+            destination = structure.get_portal_destination((ny, nx))
+            if destination:
+                return destination
+    return None
+
+
+def _perform_transition(world_state, areas, destination_info, player_pos, redraw_flag):
+    current_structure = world_state["structure"]
+    current_structure._structure[player_pos[0]][player_pos[1]] = ' '
+
+    destination_name, entry_key = destination_info
+    new_structure = areas[destination_name]
+    spawn_row, spawn_col = _find_spawn_cell(
+        new_structure,
+        new_structure.get_entry_spawn(entry_key),
+    )
+    new_structure._structure[spawn_row][spawn_col] = 'P'
+
+    player_pos[0] = spawn_row
+    player_pos[1] = spawn_col
+    world_state["structure"] = new_structure
+    world_state["name"] = destination_name
+    redraw_flag[0] = True
+
+
+def _find_spawn_cell(structure, preferred):
+    row = min(max(1, preferred[0]), structure.height - 2)
+    col = min(max(1, preferred[1]), structure.width - 2)
+    if structure._structure[row][col] == ' ':
+        return row, col
+
+    for i in range(1, structure.height - 1):
+        for j in range(1, structure.width - 1):
+            if structure._structure[i][j] == ' ':
+                return i, j
+    return 1, 1
+
+def _move_cursor(row: int, col: int):
+    # ANSI escape sequence to move cursor (1-based)
+    sys.stdout.write(f"\x1b[{row};{col}H")
+
+
+def _hide_cursor():
+    sys.stdout.write('\x1b[?25l')
+
+
+def _show_cursor():
+    sys.stdout.write('\x1b[?25h')
+
+
+def _open_inventory_screen(player: Player, inventory_flag, redraw_flag):
+    import msvcrt
+
+    inventory_flag[0] = True
+    os.system('cls' if os.name == 'nt' else 'clear')
+    player.open_inventory()
+    print("\nPress Esc to return to the game...")
+
+    while True:
+        if msvcrt.kbhit():
+            key = msvcrt.getwch()
+            if key == '\u001b':
+                break
+        time.sleep(0.02)
+
+    os.system('cls' if os.name == 'nt' else 'clear')
+    inventory_flag[0] = False
+    redraw_flag[0] = True
+
+
+def print_full(structure):
+    # Clear screen, move to top-left, and print full structure with header
+    sys.stdout.write('\x1b[2J')
+    sys.stdout.write('\x1b[H')
+    sys.stdout.write(f"{structure.name}\n")
+    for row in structure._structure:
+        sys.stdout.write(''.join(row) + '\n')
+    sys.stdout.flush()
+
+
+def update_changes(structure, prev_structure):
+    # Only write characters that changed since prev_structure
+    row_offset = 1  # account for header line that sits above the grid
+    for i, (prev_row, new_row) in enumerate(zip(prev_structure, structure._structure)):
+        for j, (pc, nc) in enumerate(zip(prev_row, new_row)):
+            if pc != nc:
+                _move_cursor(i + 1 + row_offset, j + 1)
+                sys.stdout.write(nc)
+    sys.stdout.flush()
+# Referenz (".\.specstory\history\2025-11-18_16-56Z-key-press-detection-for-player-movement-in-game.md")
+
+
+if __name__ == "__main__":
+    os.system('cls' if os.name == 'nt' else 'clear')
+    areas = {
+        "home": Home(height=12, width=36),
+        "basement": Basement(),
+        "city": City(),
+    }
+
+    world_state = {
+        "name": "home",
+        "structure": areas["home"],
+    }
+
+    player = Player(name="Player One")
+
+    spawn_row, spawn_col = _find_spawn_cell(
+        world_state["structure"],
+        world_state["structure"].get_spawn_position(),
+    )
+    world_state["structure"]._structure[spawn_row][spawn_col] = 'P'
+    player_pos = [spawn_row, spawn_col]
+
+    running = [True]
+    inventory_open = [False]
+    needs_redraw = [False]
+    listener = threading.Thread(
+        target=_key_listener,
+        args=(
+            world_state,
+            areas,
+            player_pos,
+            running,
+            player,
+            inventory_open,
+            needs_redraw,
+        ),
+        daemon=True,
+    )
+    listener.start()
+
+    _hide_cursor()
+    active_map = world_state["structure"]
+    print_full(active_map)
+    current_structure = [row.copy() for row in active_map._structure]
+
+    try:
+        while running[0]:
+            if inventory_open[0]:
+                time.sleep(0.05)
+                continue
+
+            active_map = world_state["structure"]
+
+            if needs_redraw[0]:
+                _hide_cursor()
+                print_full(active_map)
+                current_structure = [row.copy() for row in active_map._structure]
+                needs_redraw[0] = False
+                continue
+
+            if active_map._structure != current_structure:
+                update_changes(active_map, current_structure)
+                current_structure = [row.copy() for row in active_map._structure]
+            time.sleep(0.05)
+    except KeyboardInterrupt:
+        running[0] = False
+    finally:
+        _show_cursor()
+
+    sys.stdout.flush()
+    print("Exiting...")
+    
+```
+
+
+</details>
+</tool-use>
+
+---
+
+<tool-use data-tool-type="search" data-tool-name="copilot_findTextInFiles">
+<details>
+<summary>Tool use: **copilot_findTextInFiles** • Searching for regex `world_state\["name"\]` (`**/main.py`)</summary>
+
+
+Searched for regex `world_state\["name"\]` (`**/main.py`), 1 result
+
+</details>
+</tool-use>
+
+---
+
+<tool-use data-tool-type="task" data-tool-name="manage_todo_list">
+<details>
+<summary>Tool use: **manage_todo_list** • Using "Manage and track todo items for task planning"</summary>
+
+**Completed: *Review rendering of area labels* (1/3)**
+
+- [x] Review rendering of area labels
+- [ ] Align spawn points with entry gates
+- [ ] Verify logic reasoning
+
+</details>
+</tool-use>
+
+---
+
+<tool-use data-tool-type="task" data-tool-name="manage_todo_list">
+<details>
+<summary>Tool use: **manage_todo_list** • Using "Manage and track todo items for task planning"</summary>
+
+**Completed: *Align spawn points with entry gates* (2/3)**
+
+- [x] Review rendering of area labels
+- [x] Align spawn points with entry gates
+- [ ] Verify logic reasoning
+
+</details>
+</tool-use>
+
+---
+
+<tool-use data-tool-type="task" data-tool-name="manage_todo_list">
+<details>
+<summary>Tool use: **manage_todo_list** • Using "Manage and track todo items for task planning"</summary>
+
+**Completed: *Verify logic reasoning* (3/3)**
+
+- [x] Review rendering of area labels
+- [x] Align spawn points with entry gates
+- [x] Verify logic reasoning
+
+</details>
+</tool-use>
+
+---
+
+**Organizing multi-step tasks****Designing area transitions and spawn points**
+
+I’m mapping door locations and spawn positions so players appear by corresponding entrances when moving between areas, restructuring the code to track portals and entry points per structure for precise spawning. I’ll adjust printing to show area labels above grids and update transition handling to use these new mappings for accurate player placement.**Planning structure and main.py updates**
+
+I’m outlining detailed code changes to add portal and entry point management in Structure and area classes, plus updating main.py’s transition logic to use these for spawning players properly. This includes revising constructors, removing labels inside grids, and refining spawn point fallback handling.**Refactoring Home class connections and entry points****Updating Basement and City entry logic****Verifying storage label placement and main.py adjustments****Updating area transition logic and display formatting**
+
+I'm revising the transition system by removing the AREA_TRANSITIONS block and adjusting functions like `_key_listener`, `_resolve_transition`, and `_perform_transition` to work with the new portal map and tuple-based destinations. I’ll also update printing functions to add an area name header above the map grid, which means tweaking cursor positioning in incremental updates to account for the header line shift. Additionally, I'll clean up unused imports like `UTF8` and ensure spawn cell logic respects the new structure layout.**Updating listener call to new signature****Removing obsolete variable****Checking use of world_state["name"]****Analyzing area transitions and structure updates****Marking portal mapping complete****Confirming completion of reasoning****Summarizing code updates and next steps**
+
+I'll prepare a final summary highlighting the key changes like adding header and offset in `print_full`, the new portal system, and updates in `Home.py` and `main.py`. I'll also note that tests weren't run yet and suggest running `python main.py` to verify everything. Including bullet points will help organize these details clearly.**Changes**
+- Added portal/entry tracking to `Home.py` structures so each doorway knows its destination plus the exact spawn tile on the receiving map; Home, Basement, and City now compute their gate positions up front, register both outbound portals and inbound entry points, and dropped the embedded “Home Sweet Home” row so signage no longer sits inside the playable area.
+- Reworked `main.py` to rely on those structure-level portals instead of glyph lookups: the key listener now resolves transitions via `structure.get_portal_destination`, `_perform_transition` spawns the player on the destination’s registered doorway tile, and the HUD shows the current area name on a dedicated header line above the grid (with incremental updates offset accordingly).
+
+**Testing**
+- Not run (manual reasoning only).
+
+**Next Steps**
+1. Run `python main.py` and walk through each doorway, confirming the header updates with the area name and that you appear right beside the matching entrance when returning.
+2. If you’d like extra clarity, consider printing a brief hint such as “Press E to enter” whenever the player stands next to an active doorway.
 
 ---
 
