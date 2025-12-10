@@ -2,7 +2,7 @@ import os
 import threading
 import time
 import sys
-from Home import Home, Basement, City
+from Home import Home, Basement, City, UTF8
 from Player import Player
 
 
@@ -71,15 +71,32 @@ def _key_listener(world_state, areas, player_pos, running_flag, player, inventor
                 _open_inventory_screen(player, inventory_flag, redraw_flag)
             elif keyboard.lower() == 'e':
                 structure = world_state["structure"]
-                destination = _resolve_transition(structure, player_pos)
-                if destination:
-                    _perform_transition(
-                        world_state,
-                        areas,
-                        destination,
-                        player_pos,
-                        redraw_flag,
-                    )
+                # If standing near the chest in the basement, open inventory
+                # with an extra 5x5 storage grid. Otherwise attempt transitions.
+                opened_for_chest = False
+                try:
+                    if world_state.get("name") == "basement" and hasattr(structure, "_chest_bbox"):
+                        top, left, bottom, right = structure._chest_bbox
+                        y, x = player_pos[0], player_pos[1]
+                        # consider adjacent (1-cell) proximity
+                        if (top - 1) <= y <= (bottom + 1) and (left - 1) <= x <= (right + 1):
+                            # open inventory with extra 5x5
+                            if not inventory_flag[0]:
+                                _open_inventory_with_extra(player, inventory_flag, redraw_flag, structure, extra=(5, 5))
+                                opened_for_chest = True
+                except Exception:
+                    opened_for_chest = False
+
+                if not opened_for_chest:
+                    destination = _resolve_transition(structure, player_pos)
+                    if destination:
+                        _perform_transition(
+                            world_state,
+                            areas,
+                            destination,
+                            player_pos,
+                            redraw_flag,
+                        )
         time.sleep(0.02)
     
     # end of _key_listener
@@ -161,6 +178,253 @@ def _open_inventory_screen(player: Player, inventory_flag, redraw_flag):
             key = msvcrt.getwch()
             if key == '\u001b':
                 break
+        time.sleep(0.02)
+
+    _clear_console()
+    inventory_flag[0] = False
+    redraw_flag[0] = True
+
+
+def _open_inventory_with_extra(player: Player, inventory_flag, redraw_flag, structure, extra=(5, 5)):
+    """Interactive inventory + chest UI allowing swapping between player and chest.
+
+    Navigation: arrow keys or WASD. Enter selects a slot; selecting two slots
+    swaps their contents. Esc closes the UI. The chest contents are read from
+    `structure._chest_contents` and written back on swap.
+    """
+    import msvcrt
+
+    inventory_flag[0] = True
+    # convenience aliases
+    p = player
+    chest = getattr(structure, "_chest_contents", None)
+    if chest is None:
+        # initialize if missing
+        chest = ["Empty"] * (extra[0] * extra[1])
+        setattr(structure, "_chest_contents", chest)
+
+    # prepare player item list (ensure fixed size)
+    P_COLS = p._ITEM_COLUMNS
+    P_ROWS = p._ITEM_ROWS
+    P_SLOTS = P_ROWS * P_COLS
+    if len(p._item_inventory) < P_SLOTS:
+        p._item_inventory.extend(["Empty"] * (P_SLOTS - len(p._item_inventory)))
+    else:
+        p._item_inventory = p._item_inventory[:P_SLOTS]
+
+    C_ROWS, C_COLS = extra
+    C_SLOTS = C_ROWS * C_COLS
+    if len(chest) < C_SLOTS:
+        chest.extend(["Empty"] * (C_SLOTS - len(chest)))
+    else:
+        chest = chest[:C_SLOTS]
+        structure._chest_contents = chest
+
+    selected = None  # (area, idx)
+    area = "player"
+    cursor_idx = 0
+
+    def draw_ui():
+        _clear_console()
+        # build player grid lines
+        prepared_player = [str(x) for x in p._item_inventory]
+        prepared_chest = [str(x) for x in chest]
+        slot_w = Player._determine_slot_width(prepared_player + prepared_chest)
+
+        vertical = UTF8["vertical_line"]
+
+        player_lines = []
+        top = f"{UTF8['top_left_corner']}{UTF8['horizontal_line'] * (P_COLS * (slot_w + 2) + (P_COLS - 1))}{UTF8['top_right_corner']}"
+        player_lines.append("Items".center(len(top)))
+        player_lines.append(top)
+        for r in range(P_ROWS):
+            slots = []
+            for c in range(P_COLS):
+                idx = r * P_COLS + c
+                label = prepared_player[idx]
+                # markers
+                is_cursor = (area == "player" and cursor_idx == idx)
+                is_selected = (selected is not None and selected[0] == "player" and selected[1] == idx)
+                marker_l = ' ' if not is_cursor and not is_selected else ('>' if is_cursor else '*')
+                marker_r = ' ' if not is_cursor and not is_selected else ('<' if is_cursor else '*')
+                inner_w = slot_w - 2
+                text = label[:inner_w].center(inner_w)
+                content = f"{marker_l}{text}{marker_r}"
+                slots.append(f" {content} ")
+            player_lines.append(vertical + vertical.join(slots) + vertical)
+        bottom = f"{UTF8['bottom_left_corner']}{UTF8['horizontal_line'] * (P_COLS * (slot_w + 2) + (P_COLS - 1))}{UTF8['bottom_right_corner']}"
+        player_lines.append(bottom)
+
+        # chest grid
+        chest_lines = []
+        c_top = f"{UTF8['top_left_corner']}{UTF8['horizontal_line'] * (C_COLS * (slot_w + 2) + (C_COLS - 1))}{UTF8['top_right_corner']}"
+        chest_lines.append("Chest".center(len(c_top)))
+        chest_lines.append(c_top)
+        for r in range(C_ROWS):
+            slots = []
+            for c in range(C_COLS):
+                idx = r * C_COLS + c
+                label = prepared_chest[idx]
+                is_cursor = (area == "chest" and cursor_idx == idx)
+                is_selected = (selected is not None and selected[0] == "chest" and selected[1] == idx)
+                marker_l = ' ' if not is_cursor and not is_selected else ('>' if is_cursor else '*')
+                marker_r = ' ' if not is_cursor and not is_selected else ('<' if is_cursor else '*')
+                inner_w = slot_w - 2
+                text = label[:inner_w].center(inner_w)
+                content = f"{marker_l}{text}{marker_r}"
+                slots.append(f" {content} ")
+            chest_lines.append(vertical + vertical.join(slots) + vertical)
+        c_bottom = f"{UTF8['bottom_left_corner']}{UTF8['horizontal_line'] * (C_COLS * (slot_w + 2) + (C_COLS - 1))}{UTF8['bottom_right_corner']}"
+        chest_lines.append(c_bottom)
+
+        # print combined
+        for ln in player_lines:
+            print(ln)
+        print()
+        # indent chest to the right of the player block
+        indent = max(4, len(player_lines[1]) - len(chest_lines[1]) + 4)
+        pad = " " * indent
+        for ln in chest_lines:
+            print(pad + ln)
+
+        print()
+        print("Navigate: arrows / WASD. Enter: select/swap. Esc: close.")
+        if selected:
+            print(f"Selected: {selected[0]} slot {selected[1]}")
+
+    draw_ui()
+
+    while True:
+        if msvcrt.kbhit():
+            ch = msvcrt.getwch()
+            if ch in ('\x00', '\xe0'):
+                # special key (arrows)
+                code = msvcrt.getwch()
+                if code == 'H':  # up
+                    if area == 'player':
+                        row = cursor_idx // P_COLS
+                        col = cursor_idx % P_COLS
+                        row = max(0, row - 1)
+                        cursor_idx = row * P_COLS + min(col, P_COLS - 1)
+                    else:
+                        row = cursor_idx // C_COLS
+                        col = cursor_idx % C_COLS
+                        row = max(0, row - 1)
+                        cursor_idx = row * C_COLS + min(col, C_COLS - 1)
+                elif code == 'P':  # down
+                    if area == 'player':
+                        row = cursor_idx // P_COLS
+                        col = cursor_idx % P_COLS
+                        row = min(P_ROWS - 1, row + 1)
+                        cursor_idx = row * P_COLS + min(col, P_COLS - 1)
+                    else:
+                        row = cursor_idx // C_COLS
+                        col = cursor_idx % C_COLS
+                        row = min(C_ROWS - 1, row + 1)
+                        cursor_idx = row * C_COLS + min(col, C_COLS - 1)
+                elif code == 'K':  # left
+                    if area == 'player':
+                        if cursor_idx % P_COLS > 0:
+                            cursor_idx -= 1
+                        else:
+                            # wrap to chest last column
+                            area = 'chest'
+                            cursor_idx = C_SLOTS - 1
+                    else:
+                        if cursor_idx % C_COLS > 0:
+                            cursor_idx -= 1
+                        else:
+                            area = 'player'
+                            cursor_idx = P_SLOTS - 1
+                elif code == 'M':  # right
+                    if area == 'player':
+                        if cursor_idx % P_COLS < P_COLS - 1:
+                            cursor_idx += 1
+                        else:
+                            area = 'chest'
+                            cursor_idx = 0
+                    else:
+                        if cursor_idx % C_COLS < C_COLS - 1:
+                            cursor_idx += 1
+                        else:
+                            area = 'player'
+                            cursor_idx = 0
+            else:
+                # normal keys
+                if ch.lower() in ('w', 'a', 's', 'd'):
+                    if ch.lower() == 'w':
+                        # up
+                        if area == 'player':
+                            row = cursor_idx // P_COLS
+                            col = cursor_idx % P_COLS
+                            row = max(0, row - 1)
+                            cursor_idx = row * P_COLS + min(col, P_COLS - 1)
+                        else:
+                            row = cursor_idx // C_COLS
+                            col = cursor_idx % C_COLS
+                            row = max(0, row - 1)
+                            cursor_idx = row * C_COLS + min(col, C_COLS - 1)
+                    if ch.lower() == 's':
+                        if area == 'player':
+                            row = cursor_idx // P_COLS
+                            col = cursor_idx % P_COLS
+                            row = min(P_ROWS - 1, row + 1)
+                            cursor_idx = row * P_COLS + min(col, P_COLS - 1)
+                        else:
+                            row = cursor_idx // C_COLS
+                            col = cursor_idx % C_COLS
+                            row = min(C_ROWS - 1, row + 1)
+                            cursor_idx = row * C_COLS + min(col, C_COLS - 1)
+                    if ch.lower() == 'a':
+                        if area == 'player':
+                            if cursor_idx % P_COLS > 0:
+                                cursor_idx -= 1
+                            else:
+                                area = 'chest'; cursor_idx = C_SLOTS - 1
+                        else:
+                            if cursor_idx % C_COLS > 0:
+                                cursor_idx -= 1
+                            else:
+                                area = 'player'; cursor_idx = P_SLOTS - 1
+                    if ch.lower() == 'd':
+                        if area == 'player':
+                            if cursor_idx % P_COLS < P_COLS - 1:
+                                cursor_idx += 1
+                            else:
+                                area = 'chest'; cursor_idx = 0
+                        else:
+                            if cursor_idx % C_COLS < C_COLS - 1:
+                                cursor_idx += 1
+                            else:
+                                area = 'player'; cursor_idx = 0
+                elif ch == '\r':
+                    # Enter: select or swap
+                    if selected is None:
+                        selected = (area, cursor_idx)
+                    else:
+                        # perform swap between selected and current
+                        sa, si = selected
+                        ca, ci = area, cursor_idx
+                        # helper to get/set
+                        def get_item(a, i):
+                            return p._item_inventory[i] if a == 'player' else chest[i]
+                        def set_item(a, i, val):
+                            if a == 'player':
+                                p._item_inventory[i] = val
+                            else:
+                                chest[i] = val
+
+                        a_item = get_item(sa, si)
+                        b_item = get_item(ca, ci)
+                        set_item(sa, si, b_item)
+                        set_item(ca, ci, a_item)
+                        selected = None
+                        # persist chest back to structure
+                        structure._chest_contents = chest
+                elif ch == '\x1b':
+                    # Esc -> close
+                    break
+            draw_ui()
         time.sleep(0.02)
 
     _clear_console()

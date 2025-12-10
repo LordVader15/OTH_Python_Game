@@ -148,7 +148,7 @@ class Home(Structure):
 
 
 class Basement(Structure):
-    def __init__(self, height=10, width=32):
+    def __init__(self, height=20, width=32):
         self._stair_left = max(1, width // 2 - 1)
         self._stair_right = min(width - 2, self._stair_left + 1)
         entry_point = (height - 3, width // 2)
@@ -161,11 +161,39 @@ class Basement(Structure):
         structure[0][self._stair_left] = UTF8["left_horizontal"]
         structure[0][self._stair_right] = UTF8["right_horizontal"]
 
-        for idx, char in enumerate("Storage"[:width - 4]):
-            structure[3][2 + idx] = char
+        
+        art_box = [
+            "   ______",
+            " /\\__;;_\\",
+            "| /     /",
+            "`.     .",
+            "|\\      \\",
+            "| |-----|",
+            " \\|_____|",
+            "ejm97",
+        ]
+        # art from: https://www.asciiart.eu/miscellaneous/other
+        art_row = 2
+        for r, line in enumerate(art_box):
+            if art_row + r >= height - 1:
+                break
+            for c, ch in enumerate(line[: max(0, width - 4)]):
+                structure[art_row + r][2 + c] = ch
 
-        for idx, char in enumerate("Workshop"[:width - 4]):
-            structure[5][2 + idx] = char
+        # record chest/art bounding box for interaction checks
+        art_width = max((len(l) for l in art_box), default=0)
+        art_height = len(art_box)
+        # left column where art is written is offset 2
+        self._chest_bbox = (
+            art_row,  # top
+            2,        # left
+            art_row + art_height - 1,  # bottom
+            2 + art_width - 1,         # right
+        )
+        # persistent chest contents (5x5 grid)
+        total = 5 * 5
+        if not hasattr(self, "_chest_contents"):
+            self._chest_contents = ["Empty"] * total
 
         return structure
 

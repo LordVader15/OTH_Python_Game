@@ -22,8 +22,13 @@ class Player:
     def __str__(self):
         return f"Player: {self.name}, Score: {self.score}"
 
-    def open_inventory(self):
-        """Pretty-print the player's item and pet inventories."""
+    def open_inventory(self, extra_grid: tuple | None = None):
+        """Pretty-print the player's item and pet inventories.
+
+        If `extra_grid` is provided as a (rows, cols) tuple, render an
+        additional boxed grid of that size placed to the right/bottom of the
+        printed inventory output (approximate bottom-right placement).
+        """
         item_section = self._build_inventory_section(
             title="Items",
             entries=self._item_inventory,
@@ -37,10 +42,45 @@ class Player:
             cols=self._PET_COLUMNS,
         )
 
-        print()  # small spacer for readability
-        print(item_section)
+        # Compose full inventory text so we can align the extra grid
+        item_lines = item_section.splitlines()
+        pet_lines = pet_section.splitlines()
+        full_lines = []
+        full_lines.extend(item_lines)
+        full_lines.append("")
+        full_lines.extend(pet_lines)
+
+        # Print main inventory
         print()
-        print(pet_section)
+        for ln in full_lines:
+            print(ln)
+
+        # If an extra grid is requested, render a simple boxed grid and
+        # attempt to align it to the right of the inventory printing.
+        if extra_grid:
+            erows, ecols = extra_grid
+            # build the extra box text
+            slot_w = 3
+            inner_w = ecols * (slot_w + 2) + (ecols - 1)
+            horizontal = UTF8["horizontal_line"]
+            vertical = UTF8["vertical_line"]
+            top = f"{UTF8['top_left_corner']}{horizontal * inner_w}{UTF8['top_right_corner']}"
+            bottom = f"{UTF8['bottom_left_corner']}{horizontal * inner_w}{UTF8['bottom_right_corner']}"
+            grid_lines = [top]
+            for r in range(erows):
+                slots = [" " * slot_w for _ in range(ecols)]
+                row_line = vertical + vertical.join(f" {s} " for s in slots) + vertical
+                grid_lines.append(row_line)
+            grid_lines.append(bottom)
+
+            # determine indentation: align to right of the widest inventory line
+            widest = max((len(s) for s in full_lines), default=0)
+            extra_w = max((len(s) for s in grid_lines), default=0)
+            indent = max(0, widest - extra_w + 4)
+            pad = " " * indent
+            print()
+            for ln in grid_lines:
+                print(pad + ln)
 
     @classmethod
     def _build_inventory_section(cls, title, entries, rows, cols):
