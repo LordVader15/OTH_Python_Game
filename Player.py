@@ -19,6 +19,20 @@ class Player:
     def update_score(self, points):
         self.score += points
 
+    def add_pet(self, pet):
+        """Add a pet to the player's pet inventory."""
+        self._pet_inventory.append(pet)
+    
+    def remove_pet(self, index):
+        """Remove a pet from the player's pet inventory by index."""
+        if 0 <= index < len(self._pet_inventory):
+            return self._pet_inventory.pop(index)
+        return None
+    
+    def get_pets(self):
+        """Get all pets in the player's inventory."""
+        return self._pet_inventory
+
     def __str__(self):
         return f"Player: {self.name}, Score: {self.score}"
 

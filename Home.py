@@ -193,7 +193,16 @@ class Basement(Structure):
         # persistent chest contents (5x5 grid)
         total = 5 * 5
         if not hasattr(self, "_chest_contents"):
-            self._chest_contents = ["Empty"] * total
+            from PetSpirit import PetSpirit, Card
+            # Create the first fire spirit pet for the player
+            fire_spirit = PetSpirit("Ember", "Fire", level=1, health=100)
+            # Add basic cards to the fire spirit
+            fire_spirit.add_card("attack", Card("Flame Strike", "attack", 25, "A powerful fire attack"))
+            fire_spirit.add_card("defense", Card("Flame Shield", "defense", 15, "Protect with fire aura"))
+            fire_spirit.add_card("heal", Card("Warm Embrace", "heal", 20, "Heal with warmth"))
+            fire_spirit.add_card("special", Card("Inferno", "special", 40, "Unleash all flames"))
+            
+            self._chest_contents = [fire_spirit] + ["Empty"] * (total - 1)
 
         return structure
 

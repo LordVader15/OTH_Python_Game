@@ -204,15 +204,15 @@ def _open_inventory_with_extra(player: Player, inventory_flag, redraw_flag, stru
         setattr(structure, "_chest_contents", chest)
 
     # prepare player item list (ensure fixed size)
-    P_COLS = p._ITEM_COLUMNS
-    P_ROWS = p._ITEM_ROWS
+    P_COLS = 5  # Reduced from 10
+    P_ROWS = 2  # Reduced from 4
     P_SLOTS = P_ROWS * P_COLS
     if len(p._item_inventory) < P_SLOTS:
         p._item_inventory.extend(["Empty"] * (P_SLOTS - len(p._item_inventory)))
     else:
         p._item_inventory = p._item_inventory[:P_SLOTS]
 
-    C_ROWS, C_COLS = extra
+    C_ROWS, C_COLS = 3, 3  # Reduced from 5x5
     C_SLOTS = C_ROWS * C_COLS
     if len(chest) < C_SLOTS:
         chest.extend(["Empty"] * (C_SLOTS - len(chest)))
@@ -220,46 +220,80 @@ def _open_inventory_with_extra(player: Player, inventory_flag, redraw_flag, stru
         chest = chest[:C_SLOTS]
         structure._chest_contents = chest
 
+    # Prepare pet inventory (2x2)
+    PET_COLS = 2
+    PET_ROWS = 2
+    PET_SLOTS = PET_ROWS * PET_COLS
+    if len(p._pet_inventory) < PET_SLOTS:
+        p._pet_inventory.extend(["Empty"] * (PET_SLOTS - len(p._pet_inventory)))
+    else:
+        p._pet_inventory = p._pet_inventory[:PET_SLOTS]
+
     selected = None  # (area, idx)
-    area = "player"
+    area = "chest"  # Start in chest
     cursor_idx = 0
 
     def draw_ui():
         _clear_console()
         # build player grid lines
         prepared_player = [str(x) for x in p._item_inventory]
+        prepared_pets = [str(x) for x in p._pet_inventory]
         prepared_chest = [str(x) for x in chest]
-        slot_w = Player._determine_slot_width(prepared_player + prepared_chest)
+        
+        # Use consistent slot width
+        slot_w = Player._determine_slot_width(prepared_player + prepared_pets + prepared_chest)
 
         vertical = UTF8["vertical_line"]
 
-        player_lines = []
-        top = f"{UTF8['top_left_corner']}{UTF8['horizontal_line'] * (P_COLS * (slot_w + 2) + (P_COLS - 1))}{UTF8['top_right_corner']}"
-        player_lines.append("Items".center(len(top)))
-        player_lines.append(top)
+        # Build Items grid
+        item_lines = []
+        item_top = f"{UTF8['top_left_corner']}{UTF8['horizontal_line'] * (P_COLS * (slot_w + 2) + (P_COLS - 1))}{UTF8['top_right_corner']}"
+        item_lines.append("Items".center(len(item_top)))
+        item_lines.append(item_top)
         for r in range(P_ROWS):
             slots = []
             for c in range(P_COLS):
                 idx = r * P_COLS + c
                 label = prepared_player[idx]
-                # markers
-                is_cursor = (area == "player" and cursor_idx == idx)
-                is_selected = (selected is not None and selected[0] == "player" and selected[1] == idx)
+                is_cursor = (area == "items" and cursor_idx == idx)
+                is_selected = (selected is not None and selected[0] == "items" and selected[1] == idx)
                 marker_l = ' ' if not is_cursor and not is_selected else ('>' if is_cursor else '*')
                 marker_r = ' ' if not is_cursor and not is_selected else ('<' if is_cursor else '*')
                 inner_w = slot_w - 2
                 text = label[:inner_w].center(inner_w)
                 content = f"{marker_l}{text}{marker_r}"
                 slots.append(f" {content} ")
-            player_lines.append(vertical + vertical.join(slots) + vertical)
-        bottom = f"{UTF8['bottom_left_corner']}{UTF8['horizontal_line'] * (P_COLS * (slot_w + 2) + (P_COLS - 1))}{UTF8['bottom_right_corner']}"
-        player_lines.append(bottom)
+            item_lines.append(vertical + vertical.join(slots) + vertical)
+        item_bottom = f"{UTF8['bottom_left_corner']}{UTF8['horizontal_line'] * (P_COLS * (slot_w + 2) + (P_COLS - 1))}{UTF8['bottom_right_corner']}"
+        item_lines.append(item_bottom)
 
-        # chest grid
+        # Build Pets grid
+        pet_lines = []
+        pet_top = f"{UTF8['top_left_corner']}{UTF8['horizontal_line'] * (PET_COLS * (slot_w + 2) + (PET_COLS - 1))}{UTF8['top_right_corner']}"
+        pet_lines.append("Pets".center(len(pet_top)))
+        pet_lines.append(pet_top)
+        for r in range(PET_ROWS):
+            slots = []
+            for c in range(PET_COLS):
+                idx = r * PET_COLS + c
+                label = prepared_pets[idx]
+                is_cursor = (area == "pets" and cursor_idx == idx)
+                is_selected = (selected is not None and selected[0] == "pets" and selected[1] == idx)
+                marker_l = ' ' if not is_cursor and not is_selected else ('>' if is_cursor else '*')
+                marker_r = ' ' if not is_cursor and not is_selected else ('<' if is_cursor else '*')
+                inner_w = slot_w - 2
+                text = label[:inner_w].center(inner_w)
+                content = f"{marker_l}{text}{marker_r}"
+                slots.append(f" {content} ")
+            pet_lines.append(vertical + vertical.join(slots) + vertical)
+        pet_bottom = f"{UTF8['bottom_left_corner']}{UTF8['horizontal_line'] * (PET_COLS * (slot_w + 2) + (PET_COLS - 1))}{UTF8['bottom_right_corner']}"
+        pet_lines.append(pet_bottom)
+
+        # Build Chest grid
         chest_lines = []
-        c_top = f"{UTF8['top_left_corner']}{UTF8['horizontal_line'] * (C_COLS * (slot_w + 2) + (C_COLS - 1))}{UTF8['top_right_corner']}"
-        chest_lines.append("Chest".center(len(c_top)))
-        chest_lines.append(c_top)
+        chest_top = f"{UTF8['top_left_corner']}{UTF8['horizontal_line'] * (C_COLS * (slot_w + 2) + (C_COLS - 1))}{UTF8['top_right_corner']}"
+        chest_lines.append("Chest".center(len(chest_top)))
+        chest_lines.append(chest_top)
         for r in range(C_ROWS):
             slots = []
             for c in range(C_COLS):
@@ -274,18 +308,22 @@ def _open_inventory_with_extra(player: Player, inventory_flag, redraw_flag, stru
                 content = f"{marker_l}{text}{marker_r}"
                 slots.append(f" {content} ")
             chest_lines.append(vertical + vertical.join(slots) + vertical)
-        c_bottom = f"{UTF8['bottom_left_corner']}{UTF8['horizontal_line'] * (C_COLS * (slot_w + 2) + (C_COLS - 1))}{UTF8['bottom_right_corner']}"
-        chest_lines.append(c_bottom)
+        chest_bottom = f"{UTF8['bottom_left_corner']}{UTF8['horizontal_line'] * (C_COLS * (slot_w + 2) + (C_COLS - 1))}{UTF8['bottom_right_corner']}"
+        chest_lines.append(chest_bottom)
 
-        # print combined
-        for ln in player_lines:
+        # Print combined layout: chest on left, items+pets on right
+        # Chest on the left
+        for ln in chest_lines:
+            print(ln)
+        
+        print()
+        
+        # Items and Pets on the right
+        for ln in item_lines:
             print(ln)
         print()
-        # indent chest to the right of the player block
-        indent = max(4, len(player_lines[1]) - len(chest_lines[1]) + 4)
-        pad = " " * indent
-        for ln in chest_lines:
-            print(pad + ln)
+        for ln in pet_lines:
+            print(ln)
 
         print()
         print("Navigate: arrows / WASD. Enter: select/swap. Esc: close.")
@@ -301,102 +339,149 @@ def _open_inventory_with_extra(player: Player, inventory_flag, redraw_flag, stru
                 # special key (arrows)
                 code = msvcrt.getwch()
                 if code == 'H':  # up
-                    if area == 'player':
-                        row = cursor_idx // P_COLS
-                        col = cursor_idx % P_COLS
-                        row = max(0, row - 1)
-                        cursor_idx = row * P_COLS + min(col, P_COLS - 1)
-                    else:
+                    if area == 'chest':
                         row = cursor_idx // C_COLS
                         col = cursor_idx % C_COLS
                         row = max(0, row - 1)
                         cursor_idx = row * C_COLS + min(col, C_COLS - 1)
-                elif code == 'P':  # down
-                    if area == 'player':
+                    elif area == 'items':
                         row = cursor_idx // P_COLS
                         col = cursor_idx % P_COLS
-                        row = min(P_ROWS - 1, row + 1)
+                        row = max(0, row - 1)
                         cursor_idx = row * P_COLS + min(col, P_COLS - 1)
-                    else:
+                    elif area == 'pets':
+                        row = cursor_idx // PET_COLS
+                        col = cursor_idx % PET_COLS
+                        row = max(0, row - 1)
+                        cursor_idx = row * PET_COLS + min(col, PET_COLS - 1)
+                elif code == 'P':  # down
+                    if area == 'chest':
                         row = cursor_idx // C_COLS
                         col = cursor_idx % C_COLS
                         row = min(C_ROWS - 1, row + 1)
                         cursor_idx = row * C_COLS + min(col, C_COLS - 1)
+                    elif area == 'items':
+                        row = cursor_idx // P_COLS
+                        col = cursor_idx % P_COLS
+                        row = min(P_ROWS - 1, row + 1)
+                        cursor_idx = row * P_COLS + min(col, P_COLS - 1)
+                    elif area == 'pets':
+                        row = cursor_idx // PET_COLS
+                        col = cursor_idx % PET_COLS
+                        row = min(PET_ROWS - 1, row + 1)
+                        cursor_idx = row * PET_COLS + min(col, PET_COLS - 1)
                 elif code == 'K':  # left
-                    if area == 'player':
-                        if cursor_idx % P_COLS > 0:
-                            cursor_idx -= 1
-                        else:
-                            # wrap to chest last column
-                            area = 'chest'
-                            cursor_idx = C_SLOTS - 1
-                    else:
+                    if area == 'chest':
                         if cursor_idx % C_COLS > 0:
                             cursor_idx -= 1
                         else:
-                            area = 'player'
-                            cursor_idx = P_SLOTS - 1
-                elif code == 'M':  # right
-                    if area == 'player':
-                        if cursor_idx % P_COLS < P_COLS - 1:
-                            cursor_idx += 1
+                            area = 'pets'
+                            cursor_idx = 0
+                    elif area == 'items':
+                        if cursor_idx % P_COLS > 0:
+                            cursor_idx -= 1
                         else:
                             area = 'chest'
                             cursor_idx = 0
-                    else:
+                    elif area == 'pets':
+                        if cursor_idx % PET_COLS > 0:
+                            cursor_idx -= 1
+                        else:
+                            area = 'items'
+                            cursor_idx = 0
+                elif code == 'M':  # right
+                    if area == 'chest':
                         if cursor_idx % C_COLS < C_COLS - 1:
                             cursor_idx += 1
                         else:
-                            area = 'player'
+                            area = 'items'
+                            cursor_idx = 0
+                    elif area == 'items':
+                        if cursor_idx % P_COLS < P_COLS - 1:
+                            cursor_idx += 1
+                        else:
+                            area = 'pets'
+                            cursor_idx = 0
+                    elif area == 'pets':
+                        if cursor_idx % PET_COLS < PET_COLS - 1:
+                            cursor_idx += 1
+                        else:
+                            area = 'chest'
                             cursor_idx = 0
             else:
                 # normal keys
                 if ch.lower() in ('w', 'a', 's', 'd'):
                     if ch.lower() == 'w':
                         # up
-                        if area == 'player':
-                            row = cursor_idx // P_COLS
-                            col = cursor_idx % P_COLS
-                            row = max(0, row - 1)
-                            cursor_idx = row * P_COLS + min(col, P_COLS - 1)
-                        else:
+                        if area == 'chest':
                             row = cursor_idx // C_COLS
                             col = cursor_idx % C_COLS
                             row = max(0, row - 1)
                             cursor_idx = row * C_COLS + min(col, C_COLS - 1)
-                    if ch.lower() == 's':
-                        if area == 'player':
+                        elif area == 'items':
                             row = cursor_idx // P_COLS
                             col = cursor_idx % P_COLS
-                            row = min(P_ROWS - 1, row + 1)
+                            row = max(0, row - 1)
                             cursor_idx = row * P_COLS + min(col, P_COLS - 1)
-                        else:
+                        elif area == 'pets':
+                            row = cursor_idx // PET_COLS
+                            col = cursor_idx % PET_COLS
+                            row = max(0, row - 1)
+                            cursor_idx = row * PET_COLS + min(col, PET_COLS - 1)
+                    if ch.lower() == 's':
+                        if area == 'chest':
                             row = cursor_idx // C_COLS
                             col = cursor_idx % C_COLS
                             row = min(C_ROWS - 1, row + 1)
                             cursor_idx = row * C_COLS + min(col, C_COLS - 1)
+                        elif area == 'items':
+                            row = cursor_idx // P_COLS
+                            col = cursor_idx % P_COLS
+                            row = min(P_ROWS - 1, row + 1)
+                            cursor_idx = row * P_COLS + min(col, P_COLS - 1)
+                        elif area == 'pets':
+                            row = cursor_idx // PET_COLS
+                            col = cursor_idx % PET_COLS
+                            row = min(PET_ROWS - 1, row + 1)
+                            cursor_idx = row * PET_COLS + min(col, PET_COLS - 1)
                     if ch.lower() == 'a':
-                        if area == 'player':
-                            if cursor_idx % P_COLS > 0:
-                                cursor_idx -= 1
-                            else:
-                                area = 'chest'; cursor_idx = C_SLOTS - 1
-                        else:
+                        if area == 'chest':
                             if cursor_idx % C_COLS > 0:
                                 cursor_idx -= 1
                             else:
-                                area = 'player'; cursor_idx = P_SLOTS - 1
-                    if ch.lower() == 'd':
-                        if area == 'player':
-                            if cursor_idx % P_COLS < P_COLS - 1:
-                                cursor_idx += 1
+                                area = 'pets'
+                                cursor_idx = 0
+                        elif area == 'items':
+                            if cursor_idx % P_COLS > 0:
+                                cursor_idx -= 1
                             else:
-                                area = 'chest'; cursor_idx = 0
-                        else:
+                                area = 'chest'
+                                cursor_idx = 0
+                        elif area == 'pets':
+                            if cursor_idx % PET_COLS > 0:
+                                cursor_idx -= 1
+                            else:
+                                area = 'items'
+                                cursor_idx = 0
+                    if ch.lower() == 'd':
+                        if area == 'chest':
                             if cursor_idx % C_COLS < C_COLS - 1:
                                 cursor_idx += 1
                             else:
-                                area = 'player'; cursor_idx = 0
+                                area = 'items'
+                                cursor_idx = 0
+                        elif area == 'items':
+                            if cursor_idx % P_COLS < P_COLS - 1:
+                                cursor_idx += 1
+                            else:
+                                area = 'pets'
+                                cursor_idx = 0
+                        elif area == 'pets':
+                            if cursor_idx % PET_COLS < PET_COLS - 1:
+                                cursor_idx += 1
+                            else:
+                                area = 'chest'
+                                cursor_idx = 0
                 elif ch == '\r':
                     # Enter: select or swap
                     if selected is None:
@@ -405,19 +490,34 @@ def _open_inventory_with_extra(player: Player, inventory_flag, redraw_flag, stru
                         # perform swap between selected and current
                         sa, si = selected
                         ca, ci = area, cursor_idx
-                        # helper to get/set
+                        
+                        # Import PetSpirit to check instance type
+                        from PetSpirit import PetSpirit
+                        
+                        # helper to get/set items
                         def get_item(a, i):
-                            return p._item_inventory[i] if a == 'player' else chest[i]
+                            if a == 'items':
+                                return p._item_inventory[i]
+                            elif a == 'pets':
+                                return p._pet_inventory[i]
+                            else:  # chest
+                                return chest[i]
+                        
                         def set_item(a, i, val):
-                            if a == 'player':
+                            if a == 'items':
                                 p._item_inventory[i] = val
-                            else:
+                            elif a == 'pets':
+                                p._pet_inventory[i] = val
+                            else:  # chest
                                 chest[i] = val
 
                         a_item = get_item(sa, si)
                         b_item = get_item(ca, ci)
+                        
+                        # Perform the swap
                         set_item(sa, si, b_item)
                         set_item(ca, ci, a_item)
+                        
                         selected = None
                         # persist chest back to structure
                         structure._chest_contents = chest
