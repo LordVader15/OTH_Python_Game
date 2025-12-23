@@ -9,7 +9,7 @@ class Player:
     _ITEM_ROWS = 4
     _PET_COLUMNS = 2
     _PET_ROWS = 2
-    _MIN_SLOT_WIDTH = 8
+    _MIN_SLOT_WIDTH = 12
     _MAX_SLOT_WIDTH = 18
 
     def __init__(self, name, score=0):
@@ -64,7 +64,7 @@ class Player:
         full_lines.append("")
         full_lines.extend(pet_lines)
 
-        # Print main inventory
+      
         print()
         for ln in full_lines:
             print(ln)

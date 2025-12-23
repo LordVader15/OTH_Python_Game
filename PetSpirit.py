@@ -32,7 +32,7 @@ class PetSpirit:
     # Card type categories
     CARD_TYPES = ["attack", "defense", "heal", "special"]
     
-    def __init__(self, name, element, level=1, health=10):
+    def __init__(self, name, element, level=1, health=10, ad = 10, shield = 0,  defense_power = 0):
         """
         Initialize a Pet Spirit.
         
@@ -48,8 +48,13 @@ class PetSpirit:
         self.name = name
         self.element = element
         self.level = level
+        self.experience = 0
         self.health = health
         self.max_health = health
+        self.max_shield = shield
+        self.shield = 0
+        self.attack_damage = ad
+        self.defense_power = defense_power
         
         # Each spirit has up to 4 cards, one for each card type
         self.cards = {card_type: None for card_type in self.CARD_TYPES}
@@ -131,8 +136,8 @@ class PetSpirit:
         self.health = self.max_health
     
     def __str__(self):
-        return f"{self.name} ({self.element}) - Level: {self.level}, HP: {self.health}/{self.max_health}"
-    
+        return f"{self.name} ({self.element} Lv.{self.level})"
+
     def display_status(self):
         """Return a detailed status string of the spirit."""
         status = f"\n{'='*50}\n"

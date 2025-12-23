@@ -239,11 +239,16 @@ class City(Structure):
     def _build_structure(self, height, width):
         structure = _empty_room(height, width)
 
+        # Home entrance on the left (west)
         structure[self._gate_row_top][0] = UTF8["top_vertical"]
         structure[self._gate_row_bottom][0] = UTF8["bottom_vertical"]
         self._reinforce_border(structure)
         structure[self._gate_row_top][0] = UTF8["top_vertical"]
         structure[self._gate_row_bottom][0] = UTF8["bottom_vertical"]
+        
+        # Dungeon entrance on the right (east) - similar to home entrance
+        dungeon_row = height // 2
+        structure[dungeon_row][width - 1] = UTF8["top_vertical"]
 
         road_row = height - 4
         walkway_upper = 6
@@ -426,6 +431,93 @@ class City(Structure):
         self.register_entry_point(
             "city_west_bottom",
             (self._gate_row_bottom, 1),
+        )
+
+        # Fire Station doors (top-left building, door_cols at fire_left+6 and fire_left+11)
+        # Door is at row fire_top + height - 1 = 7
+        fire_left = 4
+        fire_door_row = 7
+        self.register_portal(
+            (fire_door_row, fire_left + 6),
+            "fire_station",
+            "fire_station_entry",
+        )
+        self.register_portal(
+            (fire_door_row, fire_left + 11),
+            "fire_station",
+            "fire_station_entry",
+        )
+        self.register_entry_point(
+            "city_fire_station",
+            (fire_door_row + 1, fire_left + 8),
+        )
+
+        # Hospital door (top-right building)
+        hospital_left = self.width - 4 - 18
+        hospital_door_col = hospital_left + 9  # center of door
+        hospital_door_row = 7
+        self.register_portal(
+            (hospital_door_row, hospital_door_col),
+            "hospital",
+            "hospital_entry",
+        )
+        self.register_entry_point(
+            "city_hospital",
+            (hospital_door_row + 1, hospital_door_col),
+        )
+
+        # Library door (mid-left building)
+        library_left = 5
+        library_door_col = library_left + 7  # center of door
+        library_door_row = 14  # walkway_mid + 1 + 4 height
+        self.register_portal(
+            (library_door_row, library_door_col),
+            "library",
+            "library_entry",
+        )
+        self.register_entry_point(
+            "city_library",
+            (library_door_row + 1, library_door_col),
+        )
+
+        # Market door (mid-right building)
+        market_left = self.width - 28
+        market_door_col = market_left + 10  # door_cols=[market_left + 10]
+        market_door_row = 17  # walkway_mid + 2 + 5 height
+        self.register_portal(
+            (market_door_row, market_door_col),
+            "market",
+            "market_entry",
+        )
+        self.register_entry_point(
+            "city_market",
+            (market_door_row + 1, market_door_col),
+        )
+
+        # City Hall door (center top building)
+        hall_left = self.width // 2 - 12
+        hall_door_col = hall_left + 11  # center of door (door_cols=[hall_left + 11, hall_left + 12])
+        hall_door_row = 7
+        self.register_portal(
+            (hall_door_row, hall_door_col),
+            "city_hall",
+            "cityhall_entry",
+        )
+        self.register_entry_point(
+            "city_cityhall",
+            (hall_door_row + 1, hall_door_col),
+        )
+        # Dungeon entrance on the east (right) side of the city
+        dungeon_row = self.height // 2
+        dungeon_col = self.width - 1
+        self.register_portal(
+            (dungeon_row, dungeon_col),
+            "dungeon",
+            "dungeon_entry",
+        )
+        self.register_entry_point(
+            "city_dungeon_east",
+            (dungeon_row, self.width - 2),
         )
 
     @staticmethod

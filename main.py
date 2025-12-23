@@ -3,6 +3,7 @@ import threading
 import time
 import sys
 from Home import Home, Basement, City, UTF8
+from Rooms import FireStationRoom, HospitalRoom, LibraryRoom, MarketRoom, CityHallRoom, Dungeon
 from Player import Player
 
 
@@ -125,7 +126,30 @@ def _perform_transition(world_state, areas, destination_info, player_pos, redraw
     current_structure.restore_cell(player_pos[0], player_pos[1])
 
     destination_name, entry_key = destination_info
-    new_structure = areas[destination_name]
+    # Special handling for dungeon floors: generate or advance floors as needed
+    if destination_name == "dungeon":
+        dungeon = areas.get("dungeon")
+        if dungeon is None:
+            # no dungeon area configured
+            return
+        # advancing to next floor requires all enemies defeated
+        if entry_key == "next_floor" and not dungeon.can_advance():
+            # block transition until enemies are defeated
+            _clear_console()
+            print("You cannot proceed to the next floor until all enemies are defeated.")
+            time.sleep(1.0)
+            redraw_flag[0] = True
+            return
+        # If moving to next floor, increment floor counter and regenerate
+        if entry_key == "next_floor":
+            world_state["dungeon_floor"] = world_state.get("dungeon_floor", 1) + 1
+            dungeon.generate_floor(world_state["dungeon_floor"])
+        else:
+            # entering the dungeon from city or re-entering: ensure current floor is generated
+            dungeon.generate_floor(world_state.get("dungeon_floor", 1))
+        new_structure = dungeon
+    else:
+        new_structure = areas[destination_name]
     spawn_row, spawn_col = _find_spawn_cell(
         new_structure,
         new_structure.get_entry_spawn(entry_key),
@@ -318,7 +342,7 @@ def _open_inventory_with_extra(player: Player, inventory_flag, redraw_flag, stru
         
         print()
         
-        # Items and Pets on the right
+        # Items and Pets on the rightww
         for ln in item_lines:
             print(ln)
         print()
@@ -347,24 +371,48 @@ def _open_inventory_with_extra(player: Player, inventory_flag, redraw_flag, stru
                     elif area == 'items':
                         row = cursor_idx // P_COLS
                         col = cursor_idx % P_COLS
-                        row = max(0, row - 1)
-                        cursor_idx = row * P_COLS + min(col, P_COLS - 1)
+                        if row == 0:
+                            # Move up into the chest when leaving the top item row.
+                            area = 'chest'
+                            row = C_ROWS - 1
+                            cursor_idx = row * C_COLS + min(col, C_COLS - 1)
+                        else:
+                            row = max(0, row - 1)
+                            cursor_idx = row * P_COLS + min(col, P_COLS - 1)
                     elif area == 'pets':
                         row = cursor_idx // PET_COLS
                         col = cursor_idx % PET_COLS
-                        row = max(0, row - 1)
-                        cursor_idx = row * PET_COLS + min(col, PET_COLS - 1)
+                        if row == 0:
+                            # Move up into the items grid from the top pet row.
+                            area = 'items'
+                            row = P_ROWS - 1
+                            cursor_idx = row * P_COLS + min(col, P_COLS - 1)
+                        else:
+                            row = max(0, row - 1)
+                            cursor_idx = row * PET_COLS + min(col, PET_COLS - 1)
                 elif code == 'P':  # down
                     if area == 'chest':
                         row = cursor_idx // C_COLS
                         col = cursor_idx % C_COLS
-                        row = min(C_ROWS - 1, row + 1)
-                        cursor_idx = row * C_COLS + min(col, C_COLS - 1)
+                        if row == C_ROWS - 1:
+                            # Jump straight into the items grid by moving down from the chest.
+                            area = 'items'
+                            row = 0
+                            cursor_idx = row * P_COLS + min(col, P_COLS - 1)
+                        else:
+                            row = min(C_ROWS - 1, row + 1)
+                            cursor_idx = row * C_COLS + min(col, C_COLS - 1)
                     elif area == 'items':
                         row = cursor_idx // P_COLS
                         col = cursor_idx % P_COLS
-                        row = min(P_ROWS - 1, row + 1)
-                        cursor_idx = row * P_COLS + min(col, P_COLS - 1)
+                        if row == P_ROWS - 1:
+                            # Move down into pets from the bottom item row.
+                            area = 'pets'
+                            row = 0
+                            cursor_idx = row * PET_COLS + min(col, PET_COLS - 1)
+                        else:
+                            row = min(P_ROWS - 1, row + 1)
+                            cursor_idx = row * P_COLS + min(col, P_COLS - 1)
                     elif area == 'pets':
                         row = cursor_idx // PET_COLS
                         col = cursor_idx % PET_COLS
@@ -421,24 +469,44 @@ def _open_inventory_with_extra(player: Player, inventory_flag, redraw_flag, stru
                         elif area == 'items':
                             row = cursor_idx // P_COLS
                             col = cursor_idx % P_COLS
-                            row = max(0, row - 1)
-                            cursor_idx = row * P_COLS + min(col, P_COLS - 1)
+                            if row == 0:
+                                area = 'chest'
+                                row = C_ROWS - 1
+                                cursor_idx = row * C_COLS + min(col, C_COLS - 1)
+                            else:
+                                row = max(0, row - 1)
+                                cursor_idx = row * P_COLS + min(col, P_COLS - 1)
                         elif area == 'pets':
                             row = cursor_idx // PET_COLS
                             col = cursor_idx % PET_COLS
-                            row = max(0, row - 1)
-                            cursor_idx = row * PET_COLS + min(col, PET_COLS - 1)
+                            if row == 0:
+                                area = 'items'
+                                row = P_ROWS - 1
+                                cursor_idx = row * P_COLS + min(col, P_COLS - 1)
+                            else:
+                                row = max(0, row - 1)
+                                cursor_idx = row * PET_COLS + min(col, PET_COLS - 1)
                     if ch.lower() == 's':
                         if area == 'chest':
                             row = cursor_idx // C_COLS
                             col = cursor_idx % C_COLS
-                            row = min(C_ROWS - 1, row + 1)
-                            cursor_idx = row * C_COLS + min(col, C_COLS - 1)
+                            if row == C_ROWS - 1:
+                                area = 'items'
+                                row = 0
+                                cursor_idx = row * P_COLS + min(col, P_COLS - 1)
+                            else:
+                                row = min(C_ROWS - 1, row + 1)
+                                cursor_idx = row * C_COLS + min(col, C_COLS - 1)
                         elif area == 'items':
                             row = cursor_idx // P_COLS
                             col = cursor_idx % P_COLS
-                            row = min(P_ROWS - 1, row + 1)
-                            cursor_idx = row * P_COLS + min(col, P_COLS - 1)
+                            if row == P_ROWS - 1:
+                                area = 'pets'
+                                row = 0
+                                cursor_idx = row * PET_COLS + min(col, PET_COLS - 1)
+                            else:
+                                row = min(P_ROWS - 1, row + 1)
+                                cursor_idx = row * P_COLS + min(col, P_COLS - 1)
                         elif area == 'pets':
                             row = cursor_idx // PET_COLS
                             col = cursor_idx % PET_COLS
@@ -565,11 +633,18 @@ if __name__ == "__main__":
         "home": Home(height=12, width=36),
         "basement": Basement(),
         "city": City(),
+        "fire_station": FireStationRoom(height=14, width=30),
+        "hospital": HospitalRoom(height=10, width=20),
+        "library": LibraryRoom(height=10, width=20),
+        "market": MarketRoom(height=10, width=20),
+        "city_hall": CityHallRoom(height=10, width=20),
+        "dungeon": Dungeon(floor=1, height=18, width=48),
     }
 
     world_state = {
         "name": "home",
         "structure": areas["home"],
+        "dungeon_floor": 1,
     }
 
     player = Player(name="Player One")
