@@ -1,0 +1,16 @@
+{
+  "player": {
+    "name": "Player One",
+    "score": 0,
+    "items": [],
+    "pets": []
+  },
+  "world": {
+    "area": "home",
+    "dungeon_floor": 1,
+    "player_pos": [
+      8,
+      18
+    ]
+  }
+}

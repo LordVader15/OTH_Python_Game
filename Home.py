@@ -195,9 +195,9 @@ class Basement(Structure):
         if not hasattr(self, "_chest_contents"):
             from PetSpirit import PetSpirit, Card
             # Create the first fire spirit pet for the player
-            fire_spirit = PetSpirit("Ember", "Fire", level=1, health=100)
+            fire_spirit = PetSpirit("Ember", "Fire", level=1, health=100, ad=10, defense_power=5)
             # Add basic cards to the fire spirit
-            fire_spirit.add_card("attack", Card("Flame Strike", "attack", 25, "A powerful fire attack"))
+            fire_spirit.add_card("attack", Card("Flame Strike", "attack", 0, "Uses 10 ATK damage"))
             fire_spirit.add_card("defense", Card("Flame Shield", "defense", 15, "Protect with fire aura"))
             fire_spirit.add_card("heal", Card("Warm Embrace", "heal", 20, "Heal with warmth"))
             fire_spirit.add_card("special", Card("Inferno", "special", 40, "Unleash all flames"))
@@ -598,8 +598,7 @@ class City(Structure):
         cols = len(structure[0])
         if not (1 < center_row < rows - 1 and 1 < center_col < cols - 1):
             return
-        # Place a single hospital marker at the center (rendered green in main)
-        structure[center_row][center_col] = "🞥"
+        structure[center_row][center_col] = "+"
 
     @staticmethod
     def _decorate_park(structure, top, left, height, width):

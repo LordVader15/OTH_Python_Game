@@ -1,7 +1,9 @@
 import os
+import random
 import threading
 import time
 import sys
+import json
 from Home import Home, Basement, City, UTF8
 from Rooms import FireStationRoom, HospitalRoom, LibraryRoom, MarketRoom, CityHallRoom, Dungeon
 from Player import Player
@@ -15,59 +17,408 @@ COLOR_MAP = {
     '🞥': '\x1b[92m🞥\x1b[0m',  # green hospital marker
 }
 
+def _set_battle_mode(world_state, enabled):
+    world_state["in_battle"] = enabled
+
 
 def _clear_console():
     os.system('cls' if os.name == 'nt' else 'clear')
 
 
+def _format_pet_status(pet):
+    return f"{pet.name} HP {pet.health}/{pet.max_health} | SH {pet.shield}/{pet.max_shield} | Lv {pet.level}"
 
-def _key_listener(world_state, areas, player_pos, running_flag, player, inventory_flag, redraw_flag):
+
+def _render_cards(pet):
+    cards = pet.get_available_cards()
+    if not cards:
+        return []
+    width = max(len(card.name) for card in cards) + 20
+    lines = []
+    border = "┌" + "─" * width + "┐"
+    lines.append(border)
+    for idx, card in enumerate(cards, 1):
+        title = f"{idx}. {card.name} [{card.card_type}]"
+        # Calculate actual damage/effect for display
+        if card.card_type == "attack":
+            actual_power = pet.attack_damage
+            power_str = f"DMG:{actual_power}"
+        elif card.card_type == "special":
+            actual_power = card.power
+            power_str = f"TRUE_DMG:{actual_power}"
+        elif card.card_type == "defense":
+            actual_power = max(pet.defense_power, card.power)
+            power_str = f"SHIELD:+{actual_power}"
+        elif card.card_type == "heal":
+            power_str = f"HEAL:+{card.power}"
+        else:
+            power_str = f"P{card.power}"
+        content = f"{title} {power_str}"
+        lines.append("│" + content.ljust(width) + "│")
+        lines.append("│" + card.description[:width].ljust(width) + "│")
+        if idx != len(cards):
+            lines.append("├" + "─" * width + "┤")
+    lines.append("└" + "─" * width + "┘")
+    return lines
+
+
+def _animate_action(text, delay=0.02):
+    bar = "[" + " " * 20 + "]"
+    sys.stdout.write(text + "\n")
+    sys.stdout.flush()
+    sys.stdout.write(bar + "\r")
+    sys.stdout.flush()
+    for i in range(1, 21):
+        filled = "#" * i + " " * (20 - i)
+        sys.stdout.write("[" + filled + "]\r")
+        sys.stdout.flush()
+        time.sleep(delay)
+    sys.stdout.write("\n")
+    sys.stdout.flush()
+
+
+def _prompt_player_card(pet, enemy_pet=None):
+    """Interactive card selection with damage preview for hovered card.
+
+    Arrow keys or WASD to navigate, Enter to select.
+    """
     import msvcrt
+
+    def _predict_enemy_after(attacker, defender, card):
+        if not defender or not card:
+            return None
+        if card.card_type == "attack":
+            base = attacker.attack_damage
+        elif card.card_type == "special":
+            base = card.power
+        else:
+            return None
+        if card.card_type == "special":
+            # true damage ignores shield
+            blocked = 0
+            net = base
+        else:
+            blocked = min(defender.shield, base)
+            net = max(0, base - blocked)
+        remain = max(0, defender.health - net)
+        return remain, net, blocked
+
+    cards = pet.get_available_cards()
+    if not cards:
+        return None
+
+    cursor = 0
+
+    def draw_card_menu():
+        _clear_console()
+        print("Dungeon Battle - Select Your Card")
+        print("=" * 50)
+        print(_format_pet_status(pet))
+        if enemy_pet:
+            print(_format_pet_status(enemy_pet))
+        print()
+
+        for idx, card in enumerate(cards, 1):
+            marker = "▶" if idx - 1 == cursor else " "
+            print(f"{marker} {idx}. {card.name} [{card.card_type}]")
+            if card.card_type == "attack":
+                print(f"    DMG: {pet.attack_damage}")
+            elif card.card_type == "special":
+                print(f"    TRUE_DMG: {card.power}")
+            elif card.card_type == "defense":
+                print(f"    SHIELD: +{max(pet.defense_power, card.power)}")
+            elif card.card_type == "heal":
+                print(f"    HEAL: +{card.power}")
+            print(f"    {card.description}")
+
+            if idx - 1 == cursor and enemy_pet and card.card_type in ("attack", "special"):
+                remain, dmg, blocked = _predict_enemy_after(pet, enemy_pet, card)
+                if card.card_type == "special":
+                    print(f"    → After use: Enemy {remain}/{enemy_pet.max_health} (true dmg {dmg}, ignores shield)")
+                else:
+                    print(f"    → After use: Enemy {remain}/{enemy_pet.max_health} (dmg {dmg}, blocked {blocked})")
+
+    draw_card_menu()
+
+    while True:
+        if msvcrt.kbhit():
+            ch = msvcrt.getwch()
+            if ch in ('\x00', '\xe0'):
+                code = msvcrt.getwch()
+                if code == 'H':
+                    cursor = max(0, cursor - 1)
+                    draw_card_menu()
+                elif code == 'P':
+                    cursor = min(len(cards) - 1, cursor + 1)
+                    draw_card_menu()
+            elif ch.lower() in ('w', 'a', 's', 'd'):
+                if ch.lower() == 'w':
+                    cursor = max(0, cursor - 1)
+                    draw_card_menu()
+                elif ch.lower() == 's':
+                    cursor = min(len(cards) - 1, cursor + 1)
+                    draw_card_menu()
+                elif ch.lower() == 'a':
+                    cursor = 0
+                    draw_card_menu()
+                elif ch.lower() == 'd':
+                    cursor = len(cards) - 1
+                    draw_card_menu()
+            elif ch == '\r':
+                return cards[cursor]
+        time.sleep(0.02)
+
+
+def _evaluate_card_choice(player_pet, enemy_pet, card):
+    """Evaluate how good a card choice is using minimax-like scoring.
+    
+    Scores actions based on:
+    - Damage dealt (favored heavily)
+    - Healing needs
+    - Shield gaps
+    - Health differential
+    """
+    action = card.card_type
+    score = 0
+    
+    if action == "attack":
+        # Damage is valuable; scale by enemy attack stat
+        damage = enemy_pet.attack_damage
+        score += damage * 2.0
+        # Bonus if player is high health (catch them before they heal)
+        if player_pet.health > player_pet.max_health * 0.7:
+            score += 10
+    
+    elif action == "special":
+        # Special cards deal high true damage and are strongest option
+        damage = card.power
+        score += damage * 3.5
+        # Extra bonus if player is below 50% health
+        if player_pet.health < player_pet.max_health * 0.5:
+            score += 20
+    
+    elif action == "heal":
+        # Only heal if needed; penalize waste
+        health_deficit = enemy_pet.max_health - enemy_pet.health
+        if health_deficit > 0:
+            heal_amount = card.power
+            actual_heal = min(heal_amount, health_deficit)
+            score += actual_heal * 2.0
+            # Critical heal if very low
+            if enemy_pet.health < enemy_pet.max_health * 0.3:
+                score += 25
+        else:
+            score -= 20  # Penalize healing at full health
+    
+    elif action == "defense":
+        # Shield is valuable only if gap exists
+        shield_deficit = enemy_pet.max_shield - enemy_pet.shield
+        if shield_deficit > 0:
+            shield_gain = max(enemy_pet.defense_power, card.power)
+            actual_shield = min(shield_gain, shield_deficit)
+            score += actual_shield * 1.5
+        else:
+            score -= 10  # Penalize defending at max shield
+    
+    return score
+
+
+def _choose_enemy_card(player_pet, enemy_pet):
+    """Use minimax strategy to choose the best card for the enemy."""
+    cards = enemy_pet.get_available_cards()
+    if not cards:
+        return None
+    
+    best_card = None
+    best_score = float('-inf')
+    
+    for card in cards:
+        score = _evaluate_card_choice(player_pet, enemy_pet, card)
+        if score > best_score:
+            best_score = score
+            best_card = card
+    
+    return best_card if best_card else random.choice(cards)
+
+
+def _apply_card_effect(attacker, defender, card):
+    action = card.card_type if card else "attack"
+    name = card.name if card else "Basic Attack"
+    if action == "attack":
+        # Regular attacks use attacker's attack damage stat
+        base_damage = attacker.attack_damage if card else 3
+        blocked = min(defender.shield, base_damage)
+        if blocked:
+            defender.shield -= blocked
+        net_damage = max(0, base_damage - blocked)
+        defender.take_damage(net_damage)
+        return f"{attacker.name} uses {name} for {net_damage} damage (blocked {blocked})."
+    if action == "special":
+        # Special cards use card power as true damage and IGNORE shield
+        base_damage = card.power if card else 10
+        defender.take_damage(base_damage)
+        return f"{attacker.name} uses {name} for {base_damage} true damage (ignores shield)!"
+    if action == "defense":
+        gain = max(attacker.defense_power, card.power if card else 0)
+        if attacker.max_shield == 0:
+            attacker.max_shield = gain
+        cap = attacker.max_shield or gain
+        attacker.shield = min(cap, attacker.shield + gain)
+        return f"{attacker.name} braces and gains {gain} shield."
+    if action == "heal":
+        amount = card.power if card else 5
+        attacker.heal(amount)
+        return f"{attacker.name} heals {amount} HP."
+    return f"{attacker.name} hesitates."
+
+
+def _run_battle(player_pet, enemy_pet, world_state=None):
+    player_pet.shield = min(player_pet.shield, player_pet.max_shield)
+    enemy_pet.shield = min(enemy_pet.shield, enemy_pet.max_shield)
+
+    while player_pet.is_alive() and enemy_pet.is_alive():
+        _clear_console()
+        print("Dungeon Battle")
+        print("=" * 40)
+        print(_format_pet_status(player_pet))
+        print(_format_pet_status(enemy_pet))
+        print()
+        for line in _render_cards(player_pet):
+            print(line)
+        print("(Press Enter for a basic attack)")
+
+        player_card = _prompt_player_card(player_pet, enemy_pet)
+        summary = _apply_card_effect(player_pet, enemy_pet, player_card)
+        _animate_action(summary)
+        if not enemy_pet.is_alive():
+            break
+
+        time.sleep(0.4)
+        enemy_card = _choose_enemy_card(player_pet, enemy_pet)
+        enemy_name = enemy_card.name if enemy_card else "Basic Attack"
+        _animate_action(f"{enemy_pet.name} prepares {enemy_name}...")
+        enemy_summary = _apply_card_effect(enemy_pet, player_pet, enemy_card)
+        _animate_action(enemy_summary)
+        if not player_pet.is_alive():
+            break
+
+        input("Press Enter to continue the fight...")
+
+    return player_pet.is_alive()
+
+
+def _handle_post_move_event(world_state, areas, player, player_pos, prev_pos, redraw_flag, render_lock):
+    structure = world_state["structure"]
+    if not isinstance(structure, Dungeon):
+        return
+
+    enemy = structure.get_enemy_at((player_pos[0], player_pos[1]))
+    if not enemy:
+        return
+
+    active_pet = player.get_first_living_pet()
+    if not active_pet:
+        _clear_console()
+        print("You need a healthy pet spirit to fight.")
+        time.sleep(1.2)
+        with render_lock:
+            structure.restore_cell(player_pos[0], player_pos[1])
+            player_pos[0], player_pos[1] = prev_pos
+            structure._structure[player_pos[0]][player_pos[1]] = PLAYER_CHAR
+        redraw_flag[0] = True
+        return
+
+    _set_battle_mode(world_state, True)
+    battle_won = _run_battle(active_pet, enemy, world_state=world_state)
+    if battle_won:
+        structure.mark_enemy_defeated((player_pos[0], player_pos[1]))
+        redraw_flag[0] = True
+        _clear_console()
+        print(f"{enemy.name} defeated! Remaining enemies: {structure.enemies_remaining}")
+        time.sleep(0.8)
+    else:
+        _clear_console()
+        print(f"{active_pet.name} was defeated. Retreating to the city gate.")
+        time.sleep(1.0)
+        with render_lock:
+            structure.restore_cell(player_pos[0], player_pos[1])
+        _perform_transition(
+            world_state,
+            areas,
+            ("city", "city_dungeon_east"),
+            player_pos,
+            redraw_flag,
+        )
+    _set_battle_mode(world_state, False)
+
+
+
+def _key_listener(world_state, areas, player_pos, running_flag, player, inventory_flag, redraw_flag, render_lock):
+    import msvcrt
+
+    def attempt_move(delta_y, delta_x):
+        structure = world_state["structure"]
+        y, x = player_pos[0], player_pos[1]
+        target_y = y + delta_y
+        target_x = x + delta_x
+        if structure.is_walkable(target_y, target_x):
+            with render_lock:
+                structure.restore_cell(y, x)
+                player_pos[0] = target_y
+                player_pos[1] = target_x
+                structure._structure[target_y][target_x] = PLAYER_CHAR
+            _handle_post_move_event(
+                world_state,
+                areas,
+                player,
+                player_pos,
+                (y, x),
+                redraw_flag,
+                render_lock,
+            )
+
     while running_flag[0]:
         if msvcrt.kbhit():
             keyboard = msvcrt.getwch()
             if not keyboard:
                 continue
+            if world_state.get("in_battle"):
+                # ignore inputs during battles except quit
+                if keyboard.lower() == 'q':
+                    running_flag[0] = False
+                time.sleep(0.02)
+                continue
             
             if keyboard.lower() == 'w':
-                structure = world_state["structure"]
-                y, x = player_pos[0], player_pos[1]
-                target_y = y - 1
-                if y > 1 and structure.is_walkable(target_y, x):
-                    structure.restore_cell(y, x)
-                    player_pos[0] = target_y
-                    structure._structure[target_y][x] = PLAYER_CHAR
-                    
+                attempt_move(-1, 0)
             elif keyboard.lower() == 's':
-                structure = world_state["structure"]
-                y, x = player_pos[0], player_pos[1]
-                target_y = y + 1
-                if y < structure.height - 2 and structure.is_walkable(target_y, x):
-                    structure.restore_cell(y, x)
-                    player_pos[0] = target_y
-                    structure._structure[target_y][x] = PLAYER_CHAR
+                attempt_move(1, 0)
 
             elif keyboard.lower() == 'a':
-                structure = world_state["structure"]
-                y, x = player_pos[0], player_pos[1]
-                target_x = x - 1
-                if x > 1 and structure.is_walkable(y, target_x):
-                    structure.restore_cell(y, x)
-                    player_pos[1] = target_x
-                    structure._structure[y][target_x] = PLAYER_CHAR
+                attempt_move(0, -1)
 
             elif keyboard.lower() == 'd':
-                structure = world_state["structure"]
-                y, x = player_pos[0], player_pos[1]
-                target_x = x + 1
-                if x < structure.width - 2 and structure.is_walkable(y, target_x):
-                    structure.restore_cell(y, x)
-                    player_pos[1] = target_x
-                    structure._structure[y][target_x] = PLAYER_CHAR
+                attempt_move(0, 1)
 
             elif keyboard.lower() == 'q':
-                running_flag[0] = False
-                break
+                # Open exit menu instead of immediate quit
+                world_state["in_menu"] = True
+                choice = _prompt_exit_menu(player, world_state)
+                world_state["in_menu"] = False
+                if choice == "continue":
+                    pass
+                elif choice == "save_exit":
+                    try:
+                        _save_game("savegame.json", player, world_state)
+                    except Exception as e:
+                        _clear_console()
+                        print(f"Save failed: {e}")
+                        time.sleep(1.0)
+                    running_flag[0] = False
+                    break
+                elif choice == "exit":
+                    running_flag[0] = False
+                    break
             elif keyboard.lower() == 'i' and not inventory_flag[0]:
                 _open_inventory_screen(player, inventory_flag, redraw_flag)
             elif keyboard.lower() == 'e':
@@ -91,13 +442,14 @@ def _key_listener(world_state, areas, player_pos, running_flag, player, inventor
                 if not opened_for_chest:
                     destination = _resolve_transition(structure, player_pos)
                     if destination:
-                        _perform_transition(
-                            world_state,
-                            areas,
-                            destination,
-                            player_pos,
-                            redraw_flag,
-                        )
+                        with render_lock:
+                            _perform_transition(
+                                world_state,
+                                areas,
+                                destination,
+                                player_pos,
+                                redraw_flag,
+                            )
         time.sleep(0.02)
     
     # end of _key_listener
@@ -627,6 +979,210 @@ def _render_char(char):
 # Referenz (".\.specstory\history\2025-11-18_16-56Z-key-press-detection-for-player-movement-in-game.md")
 
 
+def _load_game(path, areas):
+    
+    """Load game state from JSON file. Returns (player, world_state) or (None, None)."""
+    if not os.path.exists(path):
+        return None, None
+    try:
+        from PetSpirit import PetSpirit, Card
+        with open(path, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+
+        pinfo = data.get('player', {})
+        player = Player(name=pinfo.get('name', 'Player'))
+        player.score = pinfo.get('score', 0)
+        player._item_inventory = pinfo.get('items', [])
+        # Normalize item inventory to list of strings for consistency in UI
+        player._item_inventory = [str(x) for x in player._item_inventory]
+        player._pet_inventory = []
+        for pd in pinfo.get('pets', []):
+            if isinstance(pd, dict) and 'name' in pd and 'element' in pd:
+                pet = PetSpirit(
+                    pd['name'],
+                    pd['element'],
+                    level=pd.get('level', 1),
+                    health=pd.get('max_health', 100),
+                    ad=pd.get('attack_damage', 10),
+                    shield=pd.get('max_shield', 0),
+                    defense_power=pd.get('defense_power', 0),
+                )
+                pet.max_health = pd.get('max_health', pet.max_health)
+                pet.health = min(pd.get('health', pet.max_health), pet.max_health)
+                pet.max_shield = pd.get('max_shield', pet.max_shield)
+                pet.shield = min(pd.get('shield', 0), pet.max_shield)
+                cards = pd.get('cards', {})
+                for ctype, cinfo in cards.items():
+                    if cinfo:
+                        pet.add_card(ctype, Card(cinfo['name'], cinfo['type'], cinfo['power'], cinfo.get('description', '')))
+                player._pet_inventory.append(pet)
+            else:
+                player._pet_inventory.append(str(pd))
+
+        winfo = data.get('world', {})
+        area_name = winfo.get('area', 'home')
+        dungeon_floor = winfo.get('dungeon_floor', 1)
+        pos = winfo.get('player_pos', [None, None])
+
+        # Select structure
+        structure = areas.get(area_name, areas.get('home'))
+        # Handle dungeon regeneration
+        if area_name == 'dungeon' and 'dungeon' in areas:
+            areas['dungeon'].generate_floor(dungeon_floor)
+            structure = areas['dungeon']
+
+        # Determine spawn
+        if isinstance(pos, list) and len(pos) == 2 and all(isinstance(x, int) for x in pos):
+            spawn_row, spawn_col = pos
+            spawn_row, spawn_col = _find_spawn_cell(structure, (spawn_row, spawn_col))
+        else:
+            spawn_row, spawn_col = _find_spawn_cell(structure, structure.get_spawn_position())
+
+        world_state = {
+            'name': area_name,
+            'structure': structure,
+            'dungeon_floor': dungeon_floor,
+            'in_battle': False,
+            'in_menu': False,
+            'player_pos': [spawn_row, spawn_col],
+        }
+
+        return player, world_state
+    except Exception:
+        return None, None
+def _save_game(path, player: Player, world_state: dict):
+    """Serialize minimal game state to a JSON file."""
+    from PetSpirit import PetSpirit, Card
+
+    def serialize_card(card):
+        if card is None:
+            return None
+        return {
+            "name": card.name,
+            "type": card.card_type,
+            "power": card.power,
+            "description": card.description,
+        }
+
+    def serialize_pet(p):
+        if not isinstance(p, PetSpirit):
+            return str(p)
+        return {
+            "name": p.name,
+            "element": p.element,
+            "level": p.level,
+            "health": p.health,
+            "max_health": p.max_health,
+            "shield": p.shield,
+            "max_shield": p.max_shield,
+            "attack_damage": p.attack_damage,
+            "defense_power": p.defense_power,
+            "cards": {k: serialize_card(v) for k, v in p.cards.items()},
+        }
+
+    data = {
+        "player": {
+            "name": player.name,
+            "score": player.score,
+            "items": [str(x) for x in getattr(player, "_item_inventory", [])],
+            "pets": [serialize_pet(x) for x in getattr(player, "_pet_inventory", [])],
+        },
+        "world": {
+            "area": world_state.get("name"),
+            "dungeon_floor": world_state.get("dungeon_floor"),
+            "player_pos": world_state.get("player_pos"),
+        },
+    }
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+
+
+def _prompt_exit_menu(player: Player, world_state: dict):
+    """Blocking exit menu: Continue, Save & Exit, Exit."""
+    import msvcrt
+
+    options = ["Continue", "Save & Exit", "Exit"]
+    idx = 0
+
+    def draw():
+        _clear_console()
+        print("Exit Menu")
+        print("=" * 20)
+        print(f"Area: {world_state.get('name')} | Floor: {world_state.get('dungeon_floor')}")
+        print(f"Player: {player.name} | Score: {player.score}")
+        print()
+        for i, opt in enumerate(options):
+            marker = "▶" if i == idx else " "
+            print(f"{marker} {opt}")
+        print()
+        print("Use Up/Down or W/S, Enter to confirm")
+
+    draw()
+    while True:
+        if msvcrt.kbhit():
+            ch = msvcrt.getwch()
+            if ch in ('\x00', '\xe0'):
+                code = msvcrt.getwch()
+                if code == 'H':
+                    idx = max(0, idx - 1)
+                    draw()
+                elif code == 'P':
+                    idx = min(len(options) - 1, idx + 1)
+                    draw()
+            elif ch.lower() in ('w', 's'):
+                if ch.lower() == 'w':
+                    idx = max(0, idx - 1)
+                else:
+                    idx = min(len(options) - 1, idx + 1)
+                draw()
+            elif ch == '\r':
+                choice = options[idx]
+                if choice == "Continue":
+                    return "continue"
+                if choice == "Save & Exit":
+                    return "save_exit"
+                return "exit"
+        time.sleep(0.02)
+
+
+def _prompt_start_menu(save_exists: bool):
+    """Startup menu offering New Game, Load Game (if present), Exit."""
+    import msvcrt
+    options = ['New Game'] + (['Load Game'] if save_exists else []) + ['Exit']
+    idx = 0
+
+    def draw():
+        _clear_console()
+        print('Welcome')
+        print('=' * 20)
+        for i, opt in enumerate(options):
+            marker = '▶' if i == idx else ' '
+            print(f"{marker} {opt}")
+        print('\nUse Up/Down or W/S, Enter to confirm')
+
+    draw()
+    while True:
+        if msvcrt.kbhit():
+            ch = msvcrt.getwch()
+            if ch in ('\x00', '\xe0'):
+                code = msvcrt.getwch()
+                if code == 'H':
+                    idx = max(0, idx - 1)
+                    draw()
+                elif code == 'P':
+                    idx = min(len(options) - 1, idx + 1)
+                    draw()
+            elif ch.lower() in ('w', 's'):
+                if ch.lower() == 'w':
+                    idx = max(0, idx - 1)
+                else:
+                    idx = min(len(options) - 1, idx + 1)
+                draw()
+            elif ch == '\r':
+                return options[idx].lower().replace(' ', '_')
+        time.sleep(0.02)
+
+
 if __name__ == "__main__":
     _clear_console()
     areas = {
@@ -641,24 +1197,51 @@ if __name__ == "__main__":
         "dungeon": Dungeon(floor=1, height=18, width=48),
     }
 
-    world_state = {
-        "name": "home",
-        "structure": areas["home"],
-        "dungeon_floor": 1,
-    }
+    
+    start_choice = _prompt_start_menu(os.path.exists('savegame.json'))
+    if start_choice == 'exit':
+        _clear_console()
+        print('Goodbye!')
+        sys.stdout.flush()
+        raise SystemExit(0)
 
-    player = Player(name="Player One")
+    player = None
+    world_state = None
+    if start_choice == 'load_game':
+        player, world_state = _load_game('savegame.json', areas)
+        if player is None or world_state is None:
+            print('Load failed or save missing. Starting new game...')
+            time.sleep(1.0)
 
-    spawn_row, spawn_col = _find_spawn_cell(
-        world_state["structure"],
-        world_state["structure"].get_spawn_position(),
-    )
+
+    if world_state is None:
+        world_state = {
+            "name": "home",
+            "structure": areas["home"],
+            "dungeon_floor": 1,
+            "in_battle": False,
+            "in_menu": False,
+            "player_pos": None,
+        }
+    if player is None:
+        player = Player(name="Player One")
+
+    # Place player marker and position
+    if not world_state["player_pos"]:
+        spawn_row, spawn_col = _find_spawn_cell(
+            world_state["structure"],
+            world_state["structure"].get_spawn_position(),
+        )
+        world_state["player_pos"] = [spawn_row, spawn_col]
+    else:
+        spawn_row, spawn_col = world_state["player_pos"]
     world_state["structure"]._structure[spawn_row][spawn_col] = PLAYER_CHAR
-    player_pos = [spawn_row, spawn_col]
+    player_pos = world_state["player_pos"]
 
     running = [True]
     inventory_open = [False]
     needs_redraw = [False]
+    render_lock = threading.Lock()
     listener = threading.Thread(
         target=_key_listener,
         args=(
@@ -669,6 +1252,7 @@ if __name__ == "__main__":
             player,
             inventory_open,
             needs_redraw,
+            render_lock,
         ),
         daemon=True,
     )
@@ -685,24 +1269,39 @@ if __name__ == "__main__":
                 time.sleep(0.05)
                 continue
 
+            if world_state.get("in_battle"):
+                time.sleep(0.05)
+                continue
+
+            if world_state.get("in_menu"):
+                time.sleep(0.05)
+                continue
+
             active_map = world_state["structure"]
 
             if needs_redraw[0]:
                 _hide_cursor()
-                print_full(active_map)
-                current_structure = [row.copy() for row in active_map._structure]
+                with render_lock:
+                    print_full(active_map)
+                    current_structure = [row.copy() for row in active_map._structure]
                 needs_redraw[0] = False
                 continue
 
             if active_map._structure != current_structure:
-                update_changes(active_map, current_structure)
-                current_structure = [row.copy() for row in active_map._structure]
+                with render_lock:
+                    update_changes(active_map, current_structure)
+                    current_structure = [row.copy() for row in active_map._structure]
             time.sleep(0.05)
     except KeyboardInterrupt:
         running[0] = False
     finally:
         _show_cursor()
+        try:
+            listener.join(timeout=0.25)
+        except Exception:
+            pass
+        _clear_console()
+        print("Thanks for playing!")
+        sys.stdout.flush()
 
-    sys.stdout.flush()
-    print("Exiting...")
-    
+

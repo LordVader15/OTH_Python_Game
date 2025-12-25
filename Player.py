@@ -33,6 +33,18 @@ class Player:
         """Get all pets in the player's inventory."""
         return self._pet_inventory
 
+    def get_first_living_pet(self):
+        """Return the first pet spirit that is still alive, if any."""
+        try:
+            from PetSpirit import PetSpirit
+        except Exception:
+            PetSpirit = None
+
+        for pet in self._pet_inventory:
+            if PetSpirit and isinstance(pet, PetSpirit) and pet.is_alive():
+                return pet
+        return None
+
     def __str__(self):
         return f"Player: {self.name}, Score: {self.score}"
 

@@ -3,7 +3,10 @@ Interior room structures for city buildings.
 Each room is a small Structure that players can enter from the city.
 """
 
+import random
+
 from Home import Structure, UTF8, _empty_room
+from PetSpirit import Card, PetSpirit
 
 
 class FireStationRoom(Structure):
@@ -266,9 +269,11 @@ class Dungeon(Structure):
 
     def __init__(self, floor=1, height=18, width=48):
         self.floor = floor
+        self.enemies = {}
         super().__init__(f"Dungeon L{floor}", height, width, entry_point=(height // 2, 2))
         # initialize portals and generation
         self._setup_base()
+        self._spawn_enemies(self.floor)
 
     def _build_structure(self, height, width):
         structure = _empty_room(height, width)
@@ -295,6 +300,8 @@ class Dungeon(Structure):
         # clear any existing portals and entry points for regeneration
         self.portals = {}
         self.entry_points = {}
+        # allow encounter tiles to be walked on to trigger fights
+        self.allow_walkable({"*"})
         self.register_portal(left_coord, "city", "city_dungeon_west")
         # right portal leads to the next floor (same area name)
         self.register_portal(right_coord, "dungeon", "next_floor")
@@ -303,7 +310,7 @@ class Dungeon(Structure):
         self.register_entry_point("stairs_up", (mid_row, self.width - 2))
 
         # default enemies (will be adjusted by generate_floor)
-        self.enemies_remaining = max(1, self.floor)
+        self.enemies_remaining = 0
 
     def generate_floor(self, floor_number):
         # regenerate the terrain and reset portals/encounters
@@ -314,7 +321,7 @@ class Dungeon(Structure):
         # reset portals and entry points
         self._setup_base()
         # place a simple count of enemies based on floor number
-        self.enemies_remaining = max(1, floor_number)
+        self._spawn_enemies(floor_number)
 
     def defeat_enemy(self):
         if self.enemies_remaining > 0:
@@ -322,3 +329,66 @@ class Dungeon(Structure):
 
     def can_advance(self):
         return self.enemies_remaining <= 0
+
+    def _spawn_enemies(self, floor_number):
+        """Populate encounter tiles with enemy PetSpirits for the floor."""
+        encounter_cells = self._gather_encounter_tiles()
+        random.shuffle(encounter_cells)
+        desired = min(len(encounter_cells), max(1, floor_number))
+        self.enemies = {}
+        for coord in encounter_cells[:desired]:
+            self.enemies[coord] = self._create_enemy_for_floor(floor_number)
+        self.enemies_remaining = len(self.enemies)
+
+    def _gather_encounter_tiles(self):
+        tiles = []
+        for r, row in enumerate(self._structure):
+            for c, ch in enumerate(row):
+                if ch == "*":
+                    tiles.append((r, c))
+        return tiles
+
+    def _create_enemy_for_floor(self, floor_number):
+        """Create a lightweight PetSpirit enemy tuned to the floor."""
+        element = random.choice(PetSpirit.ELEMENTS)
+        name_pool = [
+            "Wisp",
+            "Cinder",
+            "Mossling",
+            "Tide",
+            "Pebble",
+            "Gust",
+        ]
+        name = random.choice(name_pool) + f" L{floor_number}"
+        base_health = 40 + floor_number * 10
+        base_attack = 8 + floor_number * 2
+        base_defense = 4 + floor_number
+        shield_cap = 8 + floor_number
+        enemy = PetSpirit(
+            name,
+            element,
+            level=floor_number,
+            health=base_health,
+            ad=base_attack,
+            shield=shield_cap,
+            defense_power=base_defense,
+        )
+        enemy.shield = shield_cap
+        # basic deck so all enemies can act
+        enemy.add_card("attack", Card("Bite", "attack", 0, "Simple strike"))
+        enemy.add_card("defense", Card("Guard", "defense", base_defense, "Raise shield"))
+        enemy.add_card("heal", Card("Rest", "heal", 8 + floor_number * 2, "Recover some vigor"))
+        enemy.add_card("special", Card("Surge", "special", 20 + floor_number * 4, "Unleash elemental power"))
+        return enemy
+
+    def get_enemy_at(self, coord):
+        return self.enemies.get(coord)
+
+    def mark_enemy_defeated(self, coord):
+        if coord in self.enemies:
+            del self.enemies[coord]
+            self.enemies_remaining = max(0, self.enemies_remaining - 1)
+            row, col = coord
+            if self._structure[row][col] == "*":
+                self._structure[row][col] = " "
+            self._terrain[row][col] = " "
