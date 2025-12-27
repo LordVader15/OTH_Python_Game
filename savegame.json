@@ -2,80 +2,16 @@
   "player": {
     "name": "Player One",
     "score": 0,
-    "items": [
-      "Empty",
-      "Empty",
-      "Empty",
-      "Empty",
-      "Empty",
-      "Empty",
-      "Empty",
-      "Empty",
-      "Empty",
-      "Empty",
-      "Empty",
-      "Empty",
-      "Empty",
-      "Empty",
-      "Empty",
-      "Empty",
-      "Empty",
-      "Empty",
-      "Empty",
-      "Empty"
-    ],
-    "pets": [
-      {
-        "name": "Ember",
-        "element": "Fire",
-        "level": 1,
-        "health": 28,
-        "max_health": 100,
-        "shield": 0,
-        "max_shield": 0,
-        "attack_damage": 10,
-        "defense_power": 6,
-        "cards": {
-          "attack": {
-            "name": "Flame Strike",
-            "type": "attack",
-            "power": 0,
-            "description": "Uses 10 ATK damage"
-          },
-          "defense": {
-            "name": "Flame Shield",
-            "type": "defense",
-            "power": 15,
-            "description": "Protect with fire aura"
-          },
-          "heal": {
-            "name": "Warm Embrace",
-            "type": "heal",
-            "power": 20,
-            "description": "Heal with warmth"
-          },
-          "special": {
-            "name": "Inferno",
-            "type": "special",
-            "power": 40,
-            "description": "Unleash all flames"
-          }
-        },
-        "temporary_buffs": {
-          "defense_power": 1
-        }
-      },
-      "Empty",
-      "Empty",
-      "Empty"
-    ]
+    "items": [],
+    "pets": []
   },
   "world": {
-    "area": "dungeon",
+    "area": "home",
     "dungeon_floor": 1,
     "player_pos": [
-      9,
-      13
-    ]
+      8,
+      18
+    ],
+    "language": "en"
   }
 }

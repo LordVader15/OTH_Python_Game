@@ -1,3 +1,4 @@
+# Copyright (c) 2025 Marlon Fehr
 UTF8 = {
     "horizontal_line": "\u2501",
     "vertical_line": "\u2503",

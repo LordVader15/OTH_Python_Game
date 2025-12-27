@@ -1,3 +1,4 @@
+# Copyright (c) 2025 Marlon Fehr
 """
 Item system for stat upgrades.
 Items can be permanent or temporary buffs to pet stats.

@@ -1,3 +1,7 @@
+
+#Copyright (c) 2025 Marlon Fehr
+
+
 from dataclasses import dataclass
 
 @dataclass
@@ -7,6 +11,7 @@ class NPC:
     row: int
     col: int
     part: int = 0  # dialogue progression
+    glyph: str = 'N'  # map marker for rendering/blink
 
     def position(self):
         return (self.row, self.col)

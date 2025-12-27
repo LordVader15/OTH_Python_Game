@@ -1,3 +1,5 @@
+# Copyright (c) 2025 Marlon Fehr
+
 class Card:
     """Represents a single card that a Pet Spirit can use in battle."""
     

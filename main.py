@@ -1,3 +1,4 @@
+# Copyright (c) 2025 Marlon Fehr
 import os
 import random
 import threading
@@ -5,6 +6,7 @@ import time
 import sys
 import json
 import math
+from collections import deque
 from NPC import NPC
 from Dialogues import DIALOGUES
 from Home import Home, Basement, City, UTF8, PLAYER_CHAR
@@ -19,7 +21,8 @@ COLOR_MAP = {
     '♣': '\x1b[92m♣\x1b[0m',  # green trees
     '🞥': '\x1b[92m🞥\x1b[0m',  # green hospital marker
     'E': '\x1b[91mE\x1b[0m',  # red enemy marker
-    'N': 'N',  # NPC marker (blinking handled dynamically)
+    'N': 'N',  # default NPC marker (blink handled dynamically)
+    'M': 'M',  # Mother NPC marker
 }
 
 def _set_battle_mode(world_state, enabled):
@@ -763,47 +766,153 @@ def _place_npcs_on_map(world_state):
     registry = world_state.get('npc_registry')
     if not area or not structure or not registry:
         return
+    # Precompute waypoints per area once
+    if area == 'city' and not world_state.get('npc_waypoints_city'):
+        world_state['npc_waypoints_city'] = _compute_city_waypoints(structure)
+    if area == 'home' and not world_state.get('npc_waypoints_home'):
+        world_state['npc_waypoints_home'] = _compute_home_waypoints(structure)
+
     active = []
     for npc in registry.get(area, []):
+        # Center spawn on first placement in any area
+        if not getattr(npc, '_initialized', False):
+            cy, cx = structure.height // 2, structure.width // 2
+            ny, nx = _nearest_walkable(structure, cy, cx)
+            if ny is not None:
+                npc.row, npc.col = ny, nx
+            if area == 'city':
+                npc._route_idx = 0
+            npc._initialized = True
         r, c = npc.row, npc.col
         if 0 <= r < structure.height and 0 <= c < structure.width:
-            structure._structure[r][c] = 'N'
+            glyph = getattr(npc, 'glyph', 'N')
+            structure._structure[r][c] = glyph
             active.append(npc)
     world_state['active_npcs'] = active
 
 
 def _move_npcs(world_state, player_pos):
-    """Randomly move NPCs around in the city area."""
+    """Move NPCs along waypoints for the current area."""
     area = world_state.get('name')
-    if area != 'city':
-        return
     structure = world_state.get('structure')
     active = world_state.get('active_npcs', [])
     if not structure or not active:
         return
 
-    # Attempt a small random step for each NPC
+    if area == 'city':
+        waypoints = world_state.get('npc_waypoints_city') or []
+    elif area == 'home':
+        waypoints = world_state.get('npc_waypoints_home') or []
+    else:
+        waypoints = []
+    if not waypoints:
+        return
+
     for npc in active:
         # restore previous cell
         try:
             structure.restore_cell(npc.row, npc.col)
         except Exception:
             pass
-        dirs = [(-1, 0), (1, 0), (0, -1), (0, 1)]
-        random.shuffle(dirs)
-        moved = False
-        for dy, dx in dirs:
-            nr, nc = npc.row + dy, npc.col + dx
-            if 0 <= nr < structure.height and 0 <= nc < structure.width:
-                # avoid colliding with player
-                if [nr, nc] == player_pos:
-                    continue
-                if hasattr(structure, 'is_walkable') and structure.is_walkable(nr, nc):
-                    npc.row, npc.col = nr, nc
-                    moved = True
-                    break
+        # choose current target
+        idx = getattr(npc, '_route_idx', 0) % len(waypoints)
+        target = waypoints[idx]
+        # compute next step via BFS
+        step = _find_path_step(structure, (npc.row, npc.col), target, avoid=[tuple(player_pos)])
+        if step:
+            nr, nc = step
+            npc.row, npc.col = nr, nc
+            # if reached target, advance route
+            if (nr, nc) == target:
+                npc._route_idx = (idx + 1) % len(waypoints)
         # place NPC marker
-        structure._structure[npc.row][npc.col] = 'N'
+        glyph = getattr(npc, 'glyph', 'N')
+        structure._structure[npc.row][npc.col] = glyph
+
+def _compute_city_waypoints(structure):
+    """Scan city map for portal-adjacent cells to buildings and return them as waypoints."""
+    house_targets = {"fire_station", "hospital", "library", "market", "city_hall"}
+    points = set()
+    for y in range(structure.height):
+        for x in range(structure.width):
+            dest = structure.get_portal_destination((y, x))
+            if dest:
+                name, _ = dest
+                if name in house_targets:
+                    points.add((y, x))
+    # Sort for consistent routing
+    return sorted(points)
+
+def _compute_home_waypoints(structure):
+    """Generate a small loop of waypoints in Home: center + portal-adjacent cells."""
+    points = set()
+    # center point
+    cy, cx = structure.height // 2, structure.width // 2
+    ny, nx = _nearest_walkable(structure, cy, cx)
+    if ny is not None:
+        points.add((ny, nx))
+    # portal-adjacent targets
+    for y in range(structure.height):
+        for x in range(structure.width):
+            dest = structure.get_portal_destination((y, x))
+            if dest:
+                # Home portals are on non-walkable border tiles.
+                # Use the nearest walkable cell adjacent to the portal as a waypoint.
+                wy, wx = _nearest_walkable(structure, y, x)
+                if wy is not None:
+                    points.add((wy, wx))
+    pts = sorted(points)
+    # ensure at least a few positions; otherwise sample neighbors around center
+    if len(pts) < 3:
+        for dy, dx in [(-2,0),(2,0),(0,-2),(0,2)]:
+            ny, nx = _nearest_walkable(structure, cy + dy, cx + dx)
+            if ny is not None:
+                pts.append((ny, nx))
+    return pts
+
+def _nearest_walkable(structure, cy, cx):
+    """Find the nearest walkable cell to (cy, cx)."""
+    visited = set()
+    q = deque([(cy, cx)])
+    visited.add((cy, cx))
+    while q:
+        y, x = q.popleft()
+        if 0 <= y < structure.height and 0 <= x < structure.width and structure.is_walkable(y, x):
+            return y, x
+        for dy, dx in [(-1,0),(1,0),(0,-1),(0,1)]:
+            ny, nx = y + dy, x + dx
+            if (ny, nx) not in visited and 0 <= ny < structure.height and 0 <= nx < structure.width:
+                visited.add((ny, nx))
+                q.append((ny, nx))
+    return None, None
+
+def _find_path_step(structure, start, target, avoid=None):
+    """Return the next step toward target using BFS over walkable cells."""
+    if not target:
+        return None
+    avoid = set(avoid or [])
+    sy, sx = start
+    ty, tx = target
+    if (sy, sx) == (ty, tx):
+        return (ty, tx)
+    visited = set([start])
+    q = deque([(start, None)])  # (pos, first_step)
+    while q:
+        (y, x), first = q.popleft()
+        for dy, dx in [(-1,0),(1,0),(0,-1),(0,1)]:
+            ny, nx = y + dy, x + dx
+            if (ny, nx) in visited or (ny, nx) in avoid:
+                continue
+            if not (0 <= ny < structure.height and 0 <= nx < structure.width):
+                continue
+            if not structure.is_walkable(ny, nx):
+                continue
+            visited.add((ny, nx))
+            step0 = first if first is not None else (ny, nx)
+            if (ny, nx) == (ty, tx):
+                return step0
+            q.append(((ny, nx), step0))
+    return None
 
 
 def _get_dialogue_line(world_state, kind, name_or_key, part, quest_status):
@@ -927,6 +1036,12 @@ def _perform_transition(world_state, areas, destination_info, player_pos, redraw
     player_pos[1] = spawn_col
     world_state["structure"] = new_structure
     world_state["name"] = destination_name
+    # Update active area for rendering rules (e.g., enemy color in city vs dungeon)
+    try:
+        global ACTIVE_AREA
+        ACTIVE_AREA = destination_name
+    except Exception:
+        pass
     _place_npcs_on_map(world_state)
     redraw_flag[0] = True
 
@@ -1150,6 +1265,101 @@ def _open_inventory_screen(player: Player, inventory_flag, redraw_flag):
     redraw_flag[0] = True
 
 
+def _inventory_move(area: str, cursor_idx: int, direction: str, sizes: dict[str, tuple[int, int]]):
+    """Helper to move inventory cursor across chest/items/pets grids.
+
+    sizes maps area name to (rows, cols).
+    Returns updated (area, cursor_idx).
+    """
+    rows, cols = sizes[area]
+    row = cursor_idx // cols
+    col = cursor_idx % cols
+
+    if direction == 'up':
+        if area == 'chest':
+            row = max(0, row - 1)
+            cursor_idx = row * cols + min(col, cols - 1)
+        elif area == 'items':
+            if row == 0:
+                # move into chest from top of items
+                area = 'chest'
+                c_rows, c_cols = sizes['chest']
+                row = c_rows - 1
+                cursor_idx = row * c_cols + min(col, c_cols - 1)
+            else:
+                row = max(0, row - 1)
+                cursor_idx = row * cols + min(col, cols - 1)
+        elif area == 'pets':
+            if row == 0:
+                # move into items from top of pets
+                area = 'items'
+                i_rows, i_cols = sizes['items']
+                row = i_rows - 1
+                cursor_idx = row * i_cols + min(col, i_cols - 1)
+            else:
+                row = max(0, row - 1)
+                cursor_idx = row * cols + min(col, cols - 1)
+
+    elif direction == 'down':
+        if area == 'chest':
+            c_rows, c_cols = sizes['chest']
+            if row == c_rows - 1:
+                area = 'items'
+                i_rows, i_cols = sizes['items']
+                row = 0
+                cursor_idx = row * i_cols + min(col, i_cols - 1)
+            else:
+                row = min(c_rows - 1, row + 1)
+                cursor_idx = row * c_cols + min(col, c_cols - 1)
+        elif area == 'items':
+            i_rows, i_cols = sizes['items']
+            if row == i_rows - 1:
+                area = 'pets'
+                p_rows, p_cols = sizes['pets']
+                row = 0
+                cursor_idx = row * p_cols + min(col, p_cols - 1)
+            else:
+                row = min(i_rows - 1, row + 1)
+                cursor_idx = row * i_cols + min(col, i_cols - 1)
+        elif area == 'pets':
+            p_rows, p_cols = sizes['pets']
+            row = min(p_rows - 1, row + 1)
+            cursor_idx = row * p_cols + min(col, p_cols - 1)
+
+    elif direction == 'left':
+        if col > 0:
+            col -= 1
+            cursor_idx = row * cols + col
+        else:
+            if area == 'chest':
+                area = 'pets'
+                _, p_cols = sizes['pets']
+                cursor_idx = 0
+            elif area == 'items':
+                area = 'chest'
+                cursor_idx = 0
+            elif area == 'pets':
+                area = 'items'
+                cursor_idx = 0
+
+    elif direction == 'right':
+        if col < cols - 1:
+            col += 1
+            cursor_idx = row * cols + col
+        else:
+            if area == 'chest':
+                area = 'items'
+                cursor_idx = 0
+            elif area == 'items':
+                area = 'pets'
+                cursor_idx = 0
+            elif area == 'pets':
+                area = 'chest'
+                cursor_idx = 0
+
+    return area, cursor_idx
+
+
 def _open_inventory_with_extra(player: Player, inventory_flag, redraw_flag, structure, extra=(5, 5)):
     """Interactive inventory + chest UI allowing swapping between player and chest.
 
@@ -1276,194 +1486,23 @@ def _open_inventory_with_extra(player: Player, inventory_flag, redraw_flag, stru
             if ch in ('\x00', '\xe0'):
                 # special key (arrows)
                 code = msvcrt.getwch()
-                if code == 'H':  # up
-                    if area == 'chest':
-                        row = cursor_idx // C_COLS
-                        col = cursor_idx % C_COLS
-                        row = max(0, row - 1)
-                        cursor_idx = row * C_COLS + min(col, C_COLS - 1)
-                    elif area == 'items':
-                        row = cursor_idx // P_COLS
-                        col = cursor_idx % P_COLS
-                        if row == 0:
-                            # Move up into the chest when leaving the top item row.
-                            area = 'chest'
-                            row = C_ROWS - 1
-                            cursor_idx = row * C_COLS + min(col, C_COLS - 1)
-                        else:
-                            row = max(0, row - 1)
-                            cursor_idx = row * P_COLS + min(col, P_COLS - 1)
-                    elif area == 'pets':
-                        row = cursor_idx // PET_COLS
-                        col = cursor_idx % PET_COLS
-                        if row == 0:
-                            # Move up into the items grid from the top pet row.
-                            area = 'items'
-                            row = P_ROWS - 1
-                            cursor_idx = row * P_COLS + min(col, P_COLS - 1)
-                        else:
-                            row = max(0, row - 1)
-                            cursor_idx = row * PET_COLS + min(col, PET_COLS - 1)
-                elif code == 'P':  # down
-                    if area == 'chest':
-                        row = cursor_idx // C_COLS
-                        col = cursor_idx % C_COLS
-                        if row == C_ROWS - 1:
-                            # Jump straight into the items grid by moving down from the chest.
-                            area = 'items'
-                            row = 0
-                            cursor_idx = row * P_COLS + min(col, P_COLS - 1)
-                        else:
-                            row = min(C_ROWS - 1, row + 1)
-                            cursor_idx = row * C_COLS + min(col, C_COLS - 1)
-                    elif area == 'items':
-                        row = cursor_idx // P_COLS
-                        col = cursor_idx % P_COLS
-                        if row == P_ROWS - 1:
-                            # Move down into pets from the bottom item row.
-                            area = 'pets'
-                            row = 0
-                            cursor_idx = row * PET_COLS + min(col, PET_COLS - 1)
-                        else:
-                            row = min(P_ROWS - 1, row + 1)
-                            cursor_idx = row * P_COLS + min(col, P_COLS - 1)
-                    elif area == 'pets':
-                        row = cursor_idx // PET_COLS
-                        col = cursor_idx % PET_COLS
-                        row = min(PET_ROWS - 1, row + 1)
-                        cursor_idx = row * PET_COLS + min(col, PET_COLS - 1)
-                elif code == 'K':  # left
-                    if area == 'chest':
-                        if cursor_idx % C_COLS > 0:
-                            cursor_idx -= 1
-                        else:
-                            area = 'pets'
-                            cursor_idx = 0
-                    elif area == 'items':
-                        if cursor_idx % P_COLS > 0:
-                            cursor_idx -= 1
-                        else:
-                            area = 'chest'
-                            cursor_idx = 0
-                    elif area == 'pets':
-                        if cursor_idx % PET_COLS > 0:
-                            cursor_idx -= 1
-                        else:
-                            area = 'items'
-                            cursor_idx = 0
-                elif code == 'M':  # right
-                    if area == 'chest':
-                        if cursor_idx % C_COLS < C_COLS - 1:
-                            cursor_idx += 1
-                        else:
-                            area = 'items'
-                            cursor_idx = 0
-                    elif area == 'items':
-                        if cursor_idx % P_COLS < P_COLS - 1:
-                            cursor_idx += 1
-                        else:
-                            area = 'pets'
-                            cursor_idx = 0
-                    elif area == 'pets':
-                        if cursor_idx % PET_COLS < PET_COLS - 1:
-                            cursor_idx += 1
-                        else:
-                            area = 'chest'
-                            cursor_idx = 0
+                sizes = {
+                    'chest': (C_ROWS, C_COLS),
+                    'items': (P_ROWS, P_COLS),
+                    'pets': (PET_ROWS, PET_COLS),
+                }
+                dmap = {'H': 'up', 'P': 'down', 'K': 'left', 'M': 'right'}
+                area, cursor_idx = _inventory_move(area, cursor_idx, dmap[code], sizes)
             else:
                 # normal keys
                 if ch.lower() in ('w', 'a', 's', 'd'):
-                    if ch.lower() == 'w':
-                        # up
-                        if area == 'chest':
-                            row = cursor_idx // C_COLS
-                            col = cursor_idx % C_COLS
-                            row = max(0, row - 1)
-                            cursor_idx = row * C_COLS + min(col, C_COLS - 1)
-                        elif area == 'items':
-                            row = cursor_idx // P_COLS
-                            col = cursor_idx % P_COLS
-                            if row == 0:
-                                area = 'chest'
-                                row = C_ROWS - 1
-                                cursor_idx = row * C_COLS + min(col, C_COLS - 1)
-                            else:
-                                row = max(0, row - 1)
-                                cursor_idx = row * P_COLS + min(col, P_COLS - 1)
-                        elif area == 'pets':
-                            row = cursor_idx // PET_COLS
-                            col = cursor_idx % PET_COLS
-                            if row == 0:
-                                area = 'items'
-                                row = P_ROWS - 1
-                                cursor_idx = row * P_COLS + min(col, P_COLS - 1)
-                            else:
-                                row = max(0, row - 1)
-                                cursor_idx = row * PET_COLS + min(col, PET_COLS - 1)
-                    if ch.lower() == 's':
-                        if area == 'chest':
-                            row = cursor_idx // C_COLS
-                            col = cursor_idx % C_COLS
-                            if row == C_ROWS - 1:
-                                area = 'items'
-                                row = 0
-                                cursor_idx = row * P_COLS + min(col, P_COLS - 1)
-                            else:
-                                row = min(C_ROWS - 1, row + 1)
-                                cursor_idx = row * C_COLS + min(col, C_COLS - 1)
-                        elif area == 'items':
-                            row = cursor_idx // P_COLS
-                            col = cursor_idx % P_COLS
-                            if row == P_ROWS - 1:
-                                area = 'pets'
-                                row = 0
-                                cursor_idx = row * PET_COLS + min(col, PET_COLS - 1)
-                            else:
-                                row = min(P_ROWS - 1, row + 1)
-                                cursor_idx = row * P_COLS + min(col, P_COLS - 1)
-                        elif area == 'pets':
-                            row = cursor_idx // PET_COLS
-                            col = cursor_idx % PET_COLS
-                            row = min(PET_ROWS - 1, row + 1)
-                            cursor_idx = row * PET_COLS + min(col, PET_COLS - 1)
-                    if ch.lower() == 'a':
-                        if area == 'chest':
-                            if cursor_idx % C_COLS > 0:
-                                cursor_idx -= 1
-                            else:
-                                area = 'pets'
-                                cursor_idx = 0
-                        elif area == 'items':
-                            if cursor_idx % P_COLS > 0:
-                                cursor_idx -= 1
-                            else:
-                                area = 'chest'
-                                cursor_idx = 0
-                        elif area == 'pets':
-                            if cursor_idx % PET_COLS > 0:
-                                cursor_idx -= 1
-                            else:
-                                area = 'items'
-                                cursor_idx = 0
-                    if ch.lower() == 'd':
-                        if area == 'chest':
-                            if cursor_idx % C_COLS < C_COLS - 1:
-                                cursor_idx += 1
-                            else:
-                                area = 'items'
-                                cursor_idx = 0
-                        elif area == 'items':
-                            if cursor_idx % P_COLS < P_COLS - 1:
-                                cursor_idx += 1
-                            else:
-                                area = 'pets'
-                                cursor_idx = 0
-                        elif area == 'pets':
-                            if cursor_idx % PET_COLS < PET_COLS - 1:
-                                cursor_idx += 1
-                            else:
-                                area = 'chest'
-                                cursor_idx = 0
+                    sizes = {
+                        'chest': (C_ROWS, C_COLS),
+                        'items': (P_ROWS, P_COLS),
+                        'pets': (PET_ROWS, PET_COLS),
+                    }
+                    dmap = {'w': 'up', 's': 'down', 'a': 'left', 'd': 'right'}
+                    area, cursor_idx = _inventory_move(area, cursor_idx, dmap[ch.lower()], sizes)
                 elif ch == '\r':
                     # Enter: select or swap
                     if selected is None:
@@ -1540,14 +1579,22 @@ def update_changes(structure, prev_structure):
     
 
 def _render_char(char):
-    # Dynamic blink for NPCs
-    if char == 'N':
+    # Dynamic blink for NPCs (supports multiple glyphs)
+    if char in ('N', 'M'):
         try:
             if NPC_BLINK_ON:
-                return "\x1b[5mN\x1b[0m"  # blink attribute
-            return 'N'
+                return f"\x1b[5m{char}\x1b[0m"  # blink attribute
+            return char
         except NameError:
-            return 'N'
+            return char
+    # Only color enemies in dungeon; neutral 'E' in city for signage
+    if char == 'E':
+        try:
+            if ACTIVE_AREA == 'dungeon':
+                return COLOR_MAP.get('E', 'E')
+            return 'E'
+        except NameError:
+            return COLOR_MAP.get('E', 'E')
     return COLOR_MAP.get(char, char)
 # Referenz (".\.specstory\history\2025-11-18_16-56Z-key-press-detection-for-player-movement-in-game.md")
 
@@ -1558,7 +1605,8 @@ def _redraw_npcs(structure, npcs):
     for npc in npcs:
         try:
             _move_cursor(npc.row + 1 + row_offset, npc.col + 1)
-            sys.stdout.write(_render_char('N'))
+            glyph = getattr(npc, 'glyph', 'N')
+            sys.stdout.write(_render_char(glyph))
         except Exception:
             continue
     sys.stdout.flush()
@@ -1649,7 +1697,8 @@ def _load_game(path, areas):
             'in_battle': False,
             'in_menu': False,
             'player_pos': [spawn_row, spawn_col],
-            'language': 'en',
+            'language': winfo.get('language', 'en'),
+            'intro_played': winfo.get('intro_played', True),
             'quest_status': 'start',
         }
 
@@ -1714,6 +1763,8 @@ def _save_game(path, player: Player, world_state: dict):
             "area": world_state.get("name"),
             "dungeon_floor": world_state.get("dungeon_floor"),
             "player_pos": world_state.get("player_pos"),
+            "language": world_state.get("language", "en"),
+            "intro_played": world_state.get("intro_played", True),
         },
     }
     with open(path, "w", encoding="utf-8") as f:
@@ -1806,6 +1857,83 @@ def _prompt_start_menu(save_exists: bool):
         time.sleep(0.02)
 
 
+def _prompt_language_menu():
+    """Prompt the user to select a language for a new world."""
+    import msvcrt
+    langs = ['English', 'Deutsch']
+    codes = ['en', 'de']
+    idx = 0
+
+    def draw():
+        _clear_console()
+        print('Select Language')
+        print('=' * 20)
+        for i, name in enumerate(langs):
+            marker = '▶' if i == idx else ' '
+            print(f"{marker} {name}")
+        print('\nUse Up/Down or W/S, Enter to confirm')
+
+    draw()
+    while True:
+        if msvcrt.kbhit():
+            ch = msvcrt.getwch()
+            if ch in ('\x00', '\xe0'):
+                code = msvcrt.getwch()
+                if code == 'H':
+                    idx = max(0, idx - 1)
+                    draw()
+                elif code == 'P':
+                    idx = min(len(langs) - 1, idx + 1)
+                    draw()
+            elif ch.lower() in ('w', 's'):
+                if ch.lower() == 'w':
+                    idx = max(0, idx - 1)
+                else:
+                    idx = min(len(langs) - 1, idx + 1)
+                draw()
+            elif ch == '\r':
+                return codes[idx]
+        time.sleep(0.02)
+
+
+def _play_story_intro(world_state):
+    """Play the intro story lines once after language selection."""
+    import msvcrt
+
+    lang = world_state.get('language', 'en')
+    quest_status = world_state.get('quest_status', 'start')
+    title = "Prologue" if lang == 'en' else "Prolog"
+    prompt = (
+        "Press any key to continue..."
+        if lang == 'en'
+        else "Dr\u00fccke eine beliebige Taste, um fortzufahren..."
+    )
+
+    part = 0
+    while True:
+        key = (lang, 'story', 'intro', part, quest_status)
+        line = DIALOGUES.get(key)
+        if line is None:
+            break
+
+        _clear_console()
+        print("=" * 60)
+        print(title)
+        print("=" * 60)
+        print()
+        print(line)
+        print()
+        print(prompt)
+
+        while not msvcrt.kbhit():
+            time.sleep(0.02)
+        msvcrt.getwch()
+
+        part += 1
+
+    world_state['intro_played'] = True
+
+
 if __name__ == "__main__":
     _clear_console()
     # NPC blink state
@@ -1813,6 +1941,9 @@ if __name__ == "__main__":
     NPC_BLINK_ON = False
     last_blink_toggle = time.time()
     blink_interval = 0.5  # seconds
+    # Active area for rendering rules
+    global ACTIVE_AREA
+    ACTIVE_AREA = 'home'
 
     areas = {
         "home": Home(height=12, width=36),
@@ -1828,9 +1959,9 @@ if __name__ == "__main__":
 
     # Simple NPC registry per area (positions are approximate and should be walkable)
     npc_registry = {
-        'city': [NPC('OldMan', 'city', 3, 3)],
+        'city': [NPC('OldMan', 'city', 3, 3, glyph='N')],
         'market': [],
-        'home': [],
+        'home': [NPC('Mother', 'home', 1, 1, glyph='M')],
         'basement': [],
         'fire_station': [],
         'hospital': [],
@@ -1867,9 +1998,15 @@ if __name__ == "__main__":
             "first_defeat_shown": False,
             "language": "en",
             "quest_status": "start",
+            "intro_played": False,
             "npc_registry": npc_registry,
             "active_npcs": [],
         }
+        # Prompt for language selection on new game
+        chosen_lang = _prompt_language_menu()
+        world_state["language"] = chosen_lang
+        if not world_state.get("intro_played"):
+            _play_story_intro(world_state)
     if player is None:
         player = Player(name="Player One")
 
@@ -1916,11 +2053,12 @@ if __name__ == "__main__":
 
     try:
         while running[0]:
-            # Toggle NPC blink and redraw their cells
-            if time.time() - last_blink_toggle >= blink_interval:
-                NPC_BLINK_ON = not NPC_BLINK_ON
-                last_blink_toggle = time.time()
-                _redraw_npcs(world_state["structure"], world_state.get("active_npcs", []))
+            # Toggle NPC blink only when the map is visible (not in menus/dialogs)
+            if not inventory_open[0] and not world_state.get("in_battle") and not world_state.get("in_menu"):
+                if time.time() - last_blink_toggle >= blink_interval:
+                    NPC_BLINK_ON = not NPC_BLINK_ON
+                    last_blink_toggle = time.time()
+                    _redraw_npcs(world_state["structure"], world_state.get("active_npcs", []))
             if inventory_open[0]:
                 time.sleep(0.05)
                 continue

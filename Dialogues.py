@@ -1,4 +1,4 @@
-# Standard-library only. Dialogue dictionary keyed by (language, kind, name_or_key, part, quest_status)
+# Copyright (c) 2025 Marlon Fehr
 # language: 'en' | 'de'
 # kind: 'npc' | 'story'
 # name_or_key: NPC name for npc, story key for story
@@ -24,6 +24,34 @@ DIALOGUES = {
     ('de', 'npc', 'OldMan', 0, 'complete'): "Du bist weit gekommen. Die Stadt ist sicherer dank dir.",
 
     # Story examples (not yet used but ready)
-    ('en', 'story', 'intro', 0, 'start'): "Your journey begins in a quiet town.",
-    ('de', 'story', 'intro', 0, 'start'): "Deine Reise beginnt in einer ruhigen Stadt.",
+    ('en', 'story', 'intro', 0, 'start'): "Damm have I been hit by a truck??? Where am I?",
+    ('en', 'story', 'intro', 1, 'start'): "This feels a bit different than usual... ",
+    ('en', 'story', 'intro', 2, 'start'): "Wait why do I feel stuck in something like a Console? Have I been reborn?",
+    ('en', 'story', 'intro', 3, 'start'): "This seems to be some kind of... game? Maybe I can find out more by exploring this World.",
+    ('en', 'story', 'intro', 4, 'start'): "But even though if it is a game I should be able to move around by pressing some keys. Like WASD maybe?",
+    ('en', 'story', 'intro', 5, 'start'): "Also this world seems similar to the one before even my mother is here maybe I should talk to her. What is it in Games again for interactions...?",
+    ('en', 'story', 'intro', 5, 'start'): "Was it I ? No that is always the inventory. Maybe E for interact? Let's try E.",
+
+    ('de', 'story', 'intro', 0, 'start'): "Verdammt, hat mich ein Laster erwischt??? Wo bin ich gelandet?",
+    ('de', 'story', 'intro', 1, 'start'): "Das fühlt sich irgendwie anders an als sonst...",
+    ('de', 'story', 'intro', 2, 'start'): "Moment, warum stecke ich in so etwas wie einer Konsole fest? Bin ich wiedergeboren worden?",
+    ('de', 'story', 'intro', 3, 'start'): "Das scheint eine Art... Spiel zu sein? Vielleicht finde ich mehr heraus, wenn ich diese Welt erkunde.",
+    ('de', 'story', 'intro', 4, 'start'): "Wenn es ein Spiel ist, sollte ich mich doch mit ein paar Tasten bewegen können. Vielleicht mit WASD?",
+    ('de', 'story', 'intro', 5, 'start'): "Diese Welt fühlt sich meiner alten sogar ähnlich an – sogar meine Mutter ist hier. Vielleicht sollte ich mit ihr reden.",
+    ('de', 'story', 'intro', 5, 'start'): "Was war das nochmal I? Nein, das ist immer das Inventar. Vielleicht E für Interaktion? Lass es uns mit E versuchen.",
+
+    # NPC: Mother (Home)
+    ('en', 'npc', 'Mother', 0, 'start'): "Welcome home, dear. Have you already picked up the spirit your father has left you? If not go down into the basement",
+    ('en', 'npc', 'Mother', 1, 'start'): "If you go out, stay safe and take items.",
+    ('en', 'npc', 'Mother', 2, 'start'): "Hospitals heal for free; don’t be shy to visit.",
+    ('en', 'npc', 'Mother', 0, 'in_progress'): "I’m proud of you. Keep your spirits healthy.",
+    ('en', 'npc', 'Mother', 1, 'in_progress'): "Remember: specials ignore shields and defense.",
+    ('en', 'npc', 'Mother', 0, 'complete'): "You did wonderfully. Dinner’s ready when you are.",
+
+    ('de', 'npc', 'Mother', 0, 'start'): "Willkommen zu Hause, Liebling. Hast du den Geist, den dein Vater dir hinterlassen hat, schon abgeholt? Wenn nicht, schau mal im Keller nach",
+    ('de', 'npc', 'Mother', 1, 'start'): "Wenn du rausgehst, bleib sicher und nimm Gegenstände mit.",
+    ('de', 'npc', 'Mother', 2, 'start'): "Im Krankenhaus wird kostenlos geheilt; zögere nicht hinzugehen.",
+    ('de', 'npc', 'Mother', 0, 'in_progress'): "Ich bin stolz auf dich. Halte deine Geister gesund.",
+    ('de', 'npc', 'Mother', 1, 'in_progress'): "Denk daran: Spezialangriffe ignorieren Schild und Verteidigung.",
+    ('de', 'npc', 'Mother', 0, 'complete'): "Du warst großartig. Das Essen ist fertig, wenn du bereit bist.",
 }

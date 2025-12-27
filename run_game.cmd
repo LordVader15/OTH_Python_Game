@@ -1,3 +1,4 @@
+rem Copyright (c) 2025 Marlon Fehr
 @echo off
 setlocal
 title OTH Python Game Launcher

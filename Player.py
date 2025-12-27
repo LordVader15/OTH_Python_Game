@@ -1,3 +1,5 @@
+# Copyright (c) 2025 Marlon Fehr
+
 from Home import UTF8
 
 

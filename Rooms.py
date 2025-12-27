@@ -1,3 +1,4 @@
+# Copyright (c) 2025 Marlon Fehr
 """
 Interior room structures for city buildings.
 Each room is a small Structure that players can enter from the city.
