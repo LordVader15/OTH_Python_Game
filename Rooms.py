@@ -317,6 +317,7 @@ class Dungeon(Structure):
     def generate_floor(self, floor_number):
         # regenerate the terrain and reset portals/encounters
         self.floor = floor_number
+        self.name = f"Dungeon L{floor_number}"  
         layout = self._build_structure(self.height, self.width)
         self._terrain = [row.copy() for row in layout]
         self._structure = [row.copy() for row in layout]
