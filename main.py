@@ -4,17 +4,17 @@ import threading
 import time
 import sys
 import json
-from Home import Home, Basement, City, UTF8
+from Home import Home, Basement, City, UTF8, PLAYER_CHAR
 from Rooms import FireStationRoom, HospitalRoom, LibraryRoom, MarketRoom, CityHallRoom, Dungeon
 from Player import Player
 
 
 COLOR_RESET = "\x1b[0m"
-PLAYER_CHAR = '◉'
 COLOR_MAP = {
     PLAYER_CHAR: '\x1b[94m◉\x1b[0m',  # bright blue player marker
     '♣': '\x1b[92m♣\x1b[0m',  # green trees
     '🞥': '\x1b[92m🞥\x1b[0m',  # green hospital marker
+    'E': '\x1b[91mE\x1b[0m',  # red enemy marker
 }
 
 def _set_battle_mode(world_state, enabled):
@@ -166,7 +166,7 @@ def _prompt_player_card(pet, enemy_pet=None):
                     draw_card_menu()
             elif ch == '\r':
                 return cards[cursor]
-        time.sleep(0.02)
+        time.sleep(0.05)
 
 
 def _evaluate_card_choice(player_pet, enemy_pet, card):
@@ -312,6 +312,7 @@ def _handle_post_move_event(world_state, areas, player, player_pos, prev_pos, re
     if not isinstance(structure, Dungeon):
         return
 
+    # Check if there's an enemy at the current position
     enemy = structure.get_enemy_at((player_pos[0], player_pos[1]))
     if not enemy:
         return
@@ -340,6 +341,28 @@ def _handle_post_move_event(world_state, areas, player, player_pos, prev_pos, re
         _clear_console()
         print(f"{active_pet.name} was defeated. Retreating to the city gate.")
         time.sleep(1.0)
+        
+        # Show tutorial message on first defeat
+        if not world_state.get("first_defeat_shown", False):
+            _clear_console()
+            print("=" * 50)
+            print("DEFEAT - TUTORIAL")
+            print("=" * 50)
+            print()
+            print("Your pet has been defeated in battle!")
+            print()
+            print("TIP: You can heal your pets at the HOSPITAL in the city.")
+            print("     Walk inside the hospital and press 'E' near the")
+            print("     medical cross (+) to heal your pets for FREE!")
+            print()
+            print("=" * 50)
+            print("\nPress any key to continue...")
+            import msvcrt
+            while not msvcrt.kbhit():
+                time.sleep(0.02)
+            msvcrt.getwch()
+            world_state["first_defeat_shown"] = True
+        
         with render_lock:
             structure.restore_cell(player_pos[0], player_pos[1])
         _perform_transition(
@@ -351,6 +374,88 @@ def _handle_post_move_event(world_state, areas, player, player_pos, prev_pos, re
         )
     _set_battle_mode(world_state, False)
 
+
+
+def _open_hospital_healing_menu(player, world_state):
+    """Hospital healing menu - select a pet to heal for free."""
+    import msvcrt
+    from PetSpirit import PetSpirit
+    
+    pets = [p for p in player.get_pets() if isinstance(p, PetSpirit)]
+    if not pets:
+        _clear_console()
+        print("Hospital Healing")
+        print("=" * 40)
+        print("You have no pets to heal.")
+        print("\nPress any key to continue...")
+        while not msvcrt.kbhit():
+            time.sleep(0.02)
+        msvcrt.getwch()
+        return
+    
+    cursor = 0
+    
+    def draw_menu():
+        _clear_console()
+        print("Hospital Healing - Select Pet to Heal")
+        print("=" * 40)
+        print("All healing is FREE at the hospital!")
+        print()
+        
+        for idx, pet in enumerate(pets):
+            marker = "▶" if idx == cursor else " "
+            status = "FULL HP" if pet.health >= pet.max_health else f"{pet.health}/{pet.max_health} HP"
+            print(f"{marker} {idx + 1}. {pet.name} - {status}")
+            if pet.health >= pet.max_health:
+                print(f"     Already at full health!")
+            else:
+                heal_amount = pet.max_health - pet.health
+                print(f"     Will heal +{heal_amount} HP")
+        
+        print()
+        print("Arrow keys/W/S to navigate, Enter to heal, ESC to cancel")
+    
+    draw_menu()
+    
+    while True:
+        if msvcrt.kbhit():
+            ch = msvcrt.getwch()
+            if ch in ('\x00', '\xe0'):
+                code = msvcrt.getwch()
+                if code == 'H':  # Up arrow
+                    cursor = max(0, cursor - 1)
+                    draw_menu()
+                elif code == 'P':  # Down arrow
+                    cursor = min(len(pets) - 1, cursor + 1)
+                    draw_menu()
+            elif ch.lower() in ('w', 's'):
+                if ch.lower() == 'w':
+                    cursor = max(0, cursor - 1)
+                else:
+                    cursor = min(len(pets) - 1, cursor + 1)
+                draw_menu()
+            elif ch == '\r':  # Enter
+                selected_pet = pets[cursor]
+                if selected_pet.health >= selected_pet.max_health:
+                    _clear_console()
+                    print(f"{selected_pet.name} is already at full health!")
+                    time.sleep(1.0)
+                    draw_menu()
+                else:
+                    old_health = selected_pet.health
+                    selected_pet.health = selected_pet.max_health
+                    selected_pet.shield = 0  # Reset shield
+                    _clear_console()
+                    print(f"\n{selected_pet.name} has been fully healed!")
+                    print(f"HP: {old_health} → {selected_pet.health}")
+                    print("\nPress any key to continue...")
+                    while not msvcrt.kbhit():
+                        time.sleep(0.02)
+                    msvcrt.getwch()
+                    return
+            elif ch == '\x1b':  # ESC
+                return
+        time.sleep(0.05)
 
 
 def _key_listener(world_state, areas, player_pos, running_flag, player, inventory_flag, redraw_flag, render_lock):
@@ -379,14 +484,13 @@ def _key_listener(world_state, areas, player_pos, running_flag, player, inventor
 
     while running_flag[0]:
         if msvcrt.kbhit():
+            # Don't consume input if in battle or menu - let those handlers read it
+            if world_state.get("in_battle") or world_state.get("in_menu"):
+                time.sleep(0.02)
+                continue
+            
             keyboard = msvcrt.getwch()
             if not keyboard:
-                continue
-            if world_state.get("in_battle"):
-                # ignore inputs during battles except quit
-                if keyboard.lower() == 'q':
-                    running_flag[0] = False
-                time.sleep(0.02)
                 continue
             
             if keyboard.lower() == 'w':
@@ -423,6 +527,22 @@ def _key_listener(world_state, areas, player_pos, running_flag, player, inventor
                 _open_inventory_screen(player, inventory_flag, redraw_flag)
             elif keyboard.lower() == 'e':
                 structure = world_state["structure"]
+                
+                # Check if in hospital - open healing menu if near the cross
+                if world_state.get("name") == "hospital":
+                    from Rooms import HospitalRoom
+                    if isinstance(structure, HospitalRoom) and hasattr(structure, "_healing_cross_pos"):
+                        cross_row, cross_col = structure._healing_cross_pos
+                        y, x = player_pos[0], player_pos[1]
+                        # Check if player is adjacent to the cross (1-cell proximity)
+                        if abs(y - cross_row) <= 1 and abs(x - cross_col) <= 1:
+                            world_state["in_menu"] = True
+                            _open_hospital_healing_menu(player, world_state)
+                            world_state["in_menu"] = False
+                            redraw_flag[0] = True
+                            time.sleep(0.02)
+                            continue
+                
                 # If standing near the chest in the basement, open inventory
                 # with an extra 5x5 storage grid. Otherwise attempt transitions.
                 opened_for_chest = False
@@ -1222,6 +1342,7 @@ if __name__ == "__main__":
             "in_battle": False,
             "in_menu": False,
             "player_pos": None,
+            "first_defeat_shown": False,
         }
     if player is None:
         player = Player(name="Player One")
@@ -1278,6 +1399,63 @@ if __name__ == "__main__":
                 continue
 
             active_map = world_state["structure"]
+            
+            # Move enemies toward player in dungeon
+            if isinstance(active_map, Dungeon) and active_map.enemies:
+                with render_lock:
+                    collisions = active_map.move_enemies_toward_player(player_pos)
+                    if collisions:
+                        # Enemy reached player - trigger battle
+                        enemy_coord = collisions[0]
+                        enemy = active_map.get_enemy_at(enemy_coord)
+                        if enemy:
+                            active_pet = player.get_first_living_pet()
+                            if active_pet:
+                                
+                                _set_battle_mode(world_state, True)
+                                battle_won = _run_battle(active_pet, enemy, world_state=world_state)
+                                if battle_won:
+                                    active_map.mark_enemy_defeated(enemy_coord)
+                                    redraw_flag[0] = True
+                                    _clear_console()
+                                    print(f"{enemy.name} defeated! Remaining enemies: {active_map.enemies_remaining}")
+                                    time.sleep(0.8)
+                                else:
+                                    _clear_console()
+                                    print(f"{active_pet.name} was defeated. Retreating to the city gate.")
+                                    time.sleep(1.0)
+                                    
+                                    # Show tutorial message on first defeat
+                                    if not world_state.get("first_defeat_shown", False):
+                                        _clear_console()
+                                        print("=" * 50)
+                                        print("DEFEAT - TUTORIAL")
+                                        print("=" * 50)
+                                        print()
+                                        print("Your pet has been defeated in battle!")
+                                        print()
+                                        print("TIP: You can heal your pets at the HOSPITAL in the city.")
+                                        print("     Walk inside the hospital and press 'E' near the")
+                                        print("     medical cross (+) to heal your pets for FREE!")
+                                        print()
+                                        print("=" * 50)
+                                        print("\nPress any key to continue...")
+                                        import msvcrt
+                                        while not msvcrt.kbhit():
+                                            time.sleep(0.02)
+                                        msvcrt.getwch()
+                                        world_state["first_defeat_shown"] = True
+                                    
+                                    active_map.restore_cell(player_pos[0], player_pos[1])
+                                    _perform_transition(
+                                        world_state,
+                                        areas,
+                                        ("city", "city_dungeon_east"),
+                                        player_pos,
+                                        needs_redraw,
+                                    )
+                                _set_battle_mode(world_state, False)
+                        needs_redraw[0] = True
 
             if needs_redraw[0]:
                 _hide_cursor()
@@ -1291,7 +1469,7 @@ if __name__ == "__main__":
                 with render_lock:
                     update_changes(active_map, current_structure)
                     current_structure = [row.copy() for row in active_map._structure]
-            time.sleep(0.05)
+            time.sleep(0.1)
     except KeyboardInterrupt:
         running[0] = False
     finally:

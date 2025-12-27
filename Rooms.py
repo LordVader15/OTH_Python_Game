@@ -5,7 +5,7 @@ Each room is a small Structure that players can enter from the city.
 
 import random
 
-from Home import Structure, UTF8, _empty_room
+from Home import Structure, UTF8, _empty_room, PLAYER_CHAR
 from PetSpirit import Card, PetSpirit
 
 
@@ -74,6 +74,7 @@ class HospitalRoom(Structure):
     
     def __init__(self, height=10, width=20):
         entry_point = (height // 2, width // 2)
+        self._healing_cross_pos = (height // 2, width // 2)  # Store cross position
         super().__init__("Hospital Interior", height, width, entry_point=entry_point)
         self._register_connections()
     
@@ -270,6 +271,7 @@ class Dungeon(Structure):
     def __init__(self, floor=1, height=18, width=48):
         self.floor = floor
         self.enemies = {}
+        self.last_enemy_move_time = 0
         super().__init__(f"Dungeon L{floor}", height, width, entry_point=(height // 2, 2))
         # initialize portals and generation
         self._setup_base()
@@ -300,8 +302,8 @@ class Dungeon(Structure):
         # clear any existing portals and entry points for regeneration
         self.portals = {}
         self.entry_points = {}
-        # allow encounter tiles to be walked on to trigger fights
-        self.allow_walkable({"*"})
+        # allow encounter tiles and enemy positions to be walked on
+        self.allow_walkable({"*", "E"})
         self.register_portal(left_coord, "city", "city_dungeon_west")
         # right portal leads to the next floor (same area name)
         self.register_portal(right_coord, "dungeon", "next_floor")
@@ -336,8 +338,13 @@ class Dungeon(Structure):
         random.shuffle(encounter_cells)
         desired = min(len(encounter_cells), max(1, floor_number))
         self.enemies = {}
+        # Place enemies on the map as 'E' characters
         for coord in encounter_cells[:desired]:
             self.enemies[coord] = self._create_enemy_for_floor(floor_number)
+            r, c = coord
+            # Clear encounter marker and place enemy
+            self._structure[r][c] = 'E'
+            self._terrain[r][c] = ' '
         self.enemies_remaining = len(self.enemies)
 
     def _gather_encounter_tiles(self):
@@ -389,6 +396,47 @@ class Dungeon(Structure):
             del self.enemies[coord]
             self.enemies_remaining = max(0, self.enemies_remaining - 1)
             row, col = coord
-            if self._structure[row][col] == "*":
+            if self._structure[row][col] == "E":
                 self._structure[row][col] = " "
             self._terrain[row][col] = " "
+
+    def move_enemies_toward_player(self, player_pos):
+        """Move each enemy one step closer to the player. Returns list of enemy coords that reached player."""
+        import time
+        
+        # Only move enemies every 0.5 seconds
+        current_time = time.time()
+        if current_time - self.last_enemy_move_time < 0.5:
+            return []
+        self.last_enemy_move_time = current_time
+        
+        collisions = []
+        new_positions = {}
+        
+        for enemy_pos, enemy in list(self.enemies.items()):
+            er, ec = enemy_pos
+            pr, pc = player_pos
+            
+            # Calculate direction to player (simple pathfinding)
+            dr = 0 if pr == er else (1 if pr > er else -1)
+            dc = 0 if pc == ec else (1 if pc > ec else -1)
+            
+            # Try to move toward player
+            new_r, new_c = er + dr, ec + dc
+            
+            # Check if new position is walkable and not occupied by another enemy
+            if (new_r, new_c) == (pr, pc):
+                # Enemy reached player - collision!
+                collisions.append(enemy_pos)
+                new_positions[enemy_pos] = enemy
+            elif self.is_walkable(new_r, new_c) and self._structure[new_r][new_c] not in ['E', PLAYER_CHAR]:
+                # Move enemy to new position
+                self._structure[er][ec] = ' '
+                self._structure[new_r][new_c] = 'E'
+                new_positions[(new_r, new_c)] = enemy
+            else:
+                # Can't move, stay in place
+                new_positions[enemy_pos] = enemy
+        
+        self.enemies = new_positions
+        return collisions

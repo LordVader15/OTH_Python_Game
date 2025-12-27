@@ -11,6 +11,8 @@ UTF8 = {
     "right_horizontal": "\u257A",
 }
 
+PLAYER_CHAR = '◉'
+
 
 def _empty_room(height, width):
     structure = []
