@@ -737,7 +737,7 @@ def _key_listener(world_state, areas, player_pos, running_flag, player, inventor
                             break
                     if npc_near:
                         world_state["in_menu"] = True
-                        _open_npc_dialogue(npc_near, world_state)
+                        _open_npc_dialogue(npc_near, world_state, player)
                         world_state["in_menu"] = False
                         redraw_flag[0] = True
                         time.sleep(0.02)
@@ -927,9 +927,26 @@ def _get_dialogue_line(world_state, kind, name_or_key, part, quest_status):
     return "..."
 
 
-def _open_npc_dialogue(npc, world_state):
+def _open_npc_dialogue(npc, world_state, player=None):
     import msvcrt
-    qstat = world_state.get('quest_status', 'start')
+    
+    # Determine quest status based on player state
+    qstat = 'start'
+    
+    if npc.name == 'Mother' and player:
+        # Check if Mother has shown all 3 start messages (part >= 2)
+        # If so and player has no pet, set to 'in_progress'
+        # If player has a pet, set to 'complete'
+        if npc.part >= 2:
+            # All 3 start messages have been seen
+            pet_inventory = player.get_pets()
+            if pet_inventory:
+                # Player has a pet
+                qstat = 'complete'
+            else:
+                # No pet yet
+                qstat = 'in_progress'
+    
     text = _get_dialogue_line(world_state, 'npc', npc.name, npc.part, qstat)
     _clear_console()
     print("=" * 60)
@@ -1963,7 +1980,7 @@ if __name__ == "__main__":
         'market': [],
         'home': [NPC('Mother', 'home', 1, 1, glyph='M')],
         'basement': [],
-        'fire_station': [],
+        'fire_station': [NPC('Sam', 'fire_station', 6, 15, glyph='S')],
         'hospital': [],
         'library': [],
         'city_hall': [],

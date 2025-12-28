@@ -44,14 +44,26 @@ DIALOGUES = {
     ('en', 'npc', 'Mother', 0, 'start'): "Welcome home, dear. Have you already picked up the spirit your father has left you? If not go down into the basement",
     ('en', 'npc', 'Mother', 1, 'start'): "If you go out, stay safe and take items.",
     ('en', 'npc', 'Mother', 2, 'start'): "Hospitals heal for free; don’t be shy to visit.",
-    ('en', 'npc', 'Mother', 0, 'in_progress'): "I’m proud of you. Keep your spirits healthy.",
-    ('en', 'npc', 'Mother', 1, 'in_progress'): "Remember: specials ignore shields and defense.",
-    ('en', 'npc', 'Mother', 0, 'complete'): "You did wonderfully. Dinner’s ready when you are.",
+    ('en', 'npc', 'Mother', 0, 'in_progress'): "Go look down in the basement if you haven't yet. Get your spirit.",
+    ('en', 'npc', 'Mother', 0, 'complete'): "Now that you have your spirit, maybe go into the City into the dungeon or you can go look into the firestation.",
+    ('en', 'npc', 'Mother', 0, 'complete'): "There you should find Sam who can help you further.",
 
     ('de', 'npc', 'Mother', 0, 'start'): "Willkommen zu Hause, Liebling. Hast du den Geist, den dein Vater dir hinterlassen hat, schon abgeholt? Wenn nicht, schau mal im Keller nach",
     ('de', 'npc', 'Mother', 1, 'start'): "Wenn du rausgehst, bleib sicher und nimm Gegenstände mit.",
     ('de', 'npc', 'Mother', 2, 'start'): "Im Krankenhaus wird kostenlos geheilt; zögere nicht hinzugehen.",
-    ('de', 'npc', 'Mother', 0, 'in_progress'): "Ich bin stolz auf dich. Halte deine Geister gesund.",
-    ('de', 'npc', 'Mother', 1, 'in_progress'): "Denk daran: Spezialangriffe ignorieren Schild und Verteidigung.",
-    ('de', 'npc', 'Mother', 0, 'complete'): "Du warst großartig. Das Essen ist fertig, wenn du bereit bist.",
+    ('de', 'npc', 'Mother', 0, 'in_progress'): "Schau im Keller nach, wenn du es noch nicht getan hast. Hol dir deinen Geist.",
+    ('de', 'npc', 'Mother', 0, 'complete'): "Jetzt, wo du deinen Geist hast, kannst du vielleicht in die Stadt gehen, in den Dungeon oder du kannst in die Feuerwache schauen.",
+    ('de', 'npc', 'Mother', 0, 'complete'): "Dort solltest du Sam finden, der dir weiterhelfen kann.",
+
+    ('en', 'npc', 'Sam', 0, 'start'): "Hey there! ",
+    ('en', 'npc', 'Sam', 0, 'in_progress'): "Have you checked out the firestation yet? There might be some useful stuff in here.",
+    ('en', 'npc', 'Sam', 1, 'in_progress'): "Your spirit can get stronger by gaining Items in battles. Keep at it!",
+    ('en', 'npc', 'Sam', 0, 'complete'): "Great job exploring the firestation! You should be well-prepared for your next adventure.",
+
+    ('de', 'npc', 'Sam', 0, 'start'): "Hey du! ",
+    ('de', 'npc', 'Sam', 0, 'in_progress'): "Hast du die Feuerwache schon erkundet? Da könnte nützliches Zeug drin sein.",
+    ('de', 'npc', 'Sam', 1, 'in_progress'): "Dein Geist kann stärker werden, indem er in Kämpfen Gegenstände gewinnt. Mach weiter so!",
+    ('de', 'npc', 'Sam', 0, 'complete'): "Tolle Arbeit bei der Erkundung der Feuerwache! Du solltest gut für dein nächstes Abenteuer vorbereitet sein.",
+
+
 }
