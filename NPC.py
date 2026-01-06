@@ -12,6 +12,7 @@ class NPC:
     col: int
     part: int = 0  # dialogue progression
     glyph: str = 'N'  # map marker for rendering/blink
+    quest: str = 'start'
 
     def position(self):
         return (self.row, self.col)

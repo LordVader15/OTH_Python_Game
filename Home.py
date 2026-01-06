@@ -371,7 +371,7 @@ class City(Structure):
             window_char="▧",
             wall_char="█",
             fill_char="▒",
-            awning=True,
+            awning=False,
         )
 
         plaza_top = walkway_mid + 1
@@ -400,6 +400,30 @@ class City(Structure):
             walkway_lower,
             park_top + park_height // 2,
             width // 2,
+            overwrite=True,
+        )
+
+        # Harbor in the lower part of the city
+        harbor_top = height - 4
+        harbor_left = 6
+        harbor_right = width - 6
+        pier_row = harbor_top - 1
+        self.allow_walkable({"⌖"})
+        for r in range(harbor_top, height - 1):
+            for c in range(harbor_left, harbor_right):
+                structure[r][c] = "~" if (r + c) % 2 == 0 else "`"
+        for c in range(harbor_left, harbor_right):
+            if structure[pier_row][c] == " ":
+                structure[pier_row][c] = "▦"
+        spot_col = (harbor_left + harbor_right) // 2
+        structure[pier_row][spot_col] = "⌖"
+        self.harbor_spot = (pier_row, spot_col)
+        self._write_text(structure, pier_row - 1, max(2, spot_col - 3), "HARBOR", 10)
+        self._connect_vertical_path(
+            structure,
+            walkway_lower,
+            pier_row,
+            spot_col,
             overwrite=True,
         )
 

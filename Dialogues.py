@@ -44,16 +44,16 @@ DIALOGUES = {
     ('en', 'npc', 'Mother', 0, 'start'): "Welcome home, dear. Have you already picked up the spirit your father has left you? If not go down into the basement",
     ('en', 'npc', 'Mother', 1, 'start'): "If you go out, stay safe and take items.",
     ('en', 'npc', 'Mother', 2, 'start'): "Hospitals heal for free; don’t be shy to visit.",
-    ('en', 'npc', 'Mother', 0, 'in_progress'): "Go look down in the basement if you haven't yet. Get your spirit.",
+    ('en', 'npc', 'Mother', 0, 'in_progress'): "Go look down in the basement if you haven't yet. Get your spirit and put it in the pet slot.",
     ('en', 'npc', 'Mother', 0, 'complete'): "Now that you have your spirit, maybe go into the City into the dungeon or you can go look into the firestation.",
-    ('en', 'npc', 'Mother', 0, 'complete'): "There you should find Sam who can help you further.",
+    ('en', 'npc', 'Mother', 1, 'complete'): "There you should find Sam who can help you further.",
 
     ('de', 'npc', 'Mother', 0, 'start'): "Willkommen zu Hause, Liebling. Hast du den Geist, den dein Vater dir hinterlassen hat, schon abgeholt? Wenn nicht, schau mal im Keller nach",
     ('de', 'npc', 'Mother', 1, 'start'): "Wenn du rausgehst, bleib sicher und nimm Gegenstände mit.",
     ('de', 'npc', 'Mother', 2, 'start'): "Im Krankenhaus wird kostenlos geheilt; zögere nicht hinzugehen.",
-    ('de', 'npc', 'Mother', 0, 'in_progress'): "Schau im Keller nach, wenn du es noch nicht getan hast. Hol dir deinen Geist.",
+    ('de', 'npc', 'Mother', 0, 'in_progress'): "Schau im Keller nach, wenn du es noch nicht getan hast. Hol dir deinen Geist und lege ihn in den Haustier-Slot.",
     ('de', 'npc', 'Mother', 0, 'complete'): "Jetzt, wo du deinen Geist hast, kannst du vielleicht in die Stadt gehen, in den Dungeon oder du kannst in die Feuerwache schauen.",
-    ('de', 'npc', 'Mother', 0, 'complete'): "Dort solltest du Sam finden, der dir weiterhelfen kann.",
+    ('de', 'npc', 'Mother', 1, 'complete'): "Dort solltest du Sam finden, der dir weiterhelfen kann.",
 
     ('en', 'npc', 'Sam', 0, 'start'): "Hey there! ",
     ('en', 'npc', 'Sam', 0, 'in_progress'): "Have you checked out the firestation yet? There might be some useful stuff in here.",
@@ -65,5 +65,14 @@ DIALOGUES = {
     ('de', 'npc', 'Sam', 1, 'in_progress'): "Dein Geist kann stärker werden, indem er in Kämpfen Gegenstände gewinnt. Mach weiter so!",
     ('de', 'npc', 'Sam', 0, 'complete'): "Tolle Arbeit bei der Erkundung der Feuerwache! Du solltest gut für dein nächstes Abenteuer vorbereitet sein.",
 
+    ('en', 'firestation', 'wall_image_beidl', 0, 'start'): "Oh I remeber this poster! There was a fest in the nearby town.",
+    ('de', 'firestation', 'wall_image_beidl', 0, 'start'): "Oh, ich erinnere mich an dieses Poster! Es gab ein Fest in der nahegelegenen Stadt.",
+
+    ('en', 'firestation', 'wall_image_liebenstein', 0, 'start'): "Oh I remeber this poster! There was a fest in the nearby Village.",
+    ('de', 'firestation', 'wall_image_liebenstein', 0, 'start'): "Oh, ich erinnere mich an dieses Poster! Es gab ein Fest im nahegelegenen Dorf.",
+
+    ('en', 'market', 'trading_interface', 0, 'start'): "Here you can trade 4 temporary items for a permanent one! Just select the items you want to trade in. The item you get will be random(from one of the 4 traded once)!",
+    ('de', 'market', 'trading_interface', 0, 'start'): "Hier kannst du 4 temporäre Gegenstände gegen einen dauerhaften eintauschen! Wähle einfach die Gegenstände aus, die du eintauschen möchtest. Der Gegenstand, den du bekommst, wird zufällig ausgewählt (aus einem der 4 eingetauschten)!",
+    
 
 }

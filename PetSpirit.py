@@ -3,7 +3,7 @@
 class Card:
     """Represents a single card that a Pet Spirit can use in battle."""
     
-    def __init__(self, name, card_type, power, description):
+    def __init__(self, name, card_type, power, description, effect=None):
         """
         Initialize a Card.
         
@@ -12,14 +12,17 @@ class Card:
             card_type: The type of card (e.g., 'attack', 'defense', 'heal', 'special')
             power: The numerical power/effect value of the card
             description: A brief description of what the card does
+            effect: Optional effect keyword for custom handling (e.g., 'team_heal')
         """
         self.name = name
         self.card_type = card_type
         self.power = power
         self.description = description
+        self.effect = effect
     
     def __str__(self):
-        return f"{self.name} ({self.card_type}) - Power: {self.power}"
+        effect_suffix = f" [{self.effect}]" if self.effect else ""
+        return f"{self.name} ({self.card_type}){effect_suffix} - Power: {self.power}"
 
 
 class PetSpirit:
