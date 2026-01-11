@@ -410,6 +410,13 @@ class Dungeon(Structure):
 
     def _create_enemy_for_floor(self, floor_number):
         """Create a lightweight PetSpirit enemy tuned to the floor."""
+        # Check if this is floor 5 - spawn mini boss
+        if floor_number == 5:
+            return self._create_nature_spirit_miniboss()
+        # Check if this is floor 10 - spawn Earth Spirit boss
+        if floor_number == 10:
+            return self._create_earth_spirit_miniboss()
+        
         element = random.choice(PetSpirit.ELEMENTS)
         name_pool = [
             "Wisp",
@@ -440,6 +447,126 @@ class Dungeon(Structure):
         enemy.add_card("heal", Card("Rest", "heal", 8 + floor_number * 2, "Recover some vigor"))
         enemy.add_card("special", Card("Surge", "special", 20 + floor_number * 4, "Unleash elemental power"))
         return enemy
+    
+    def _create_nature_spirit_miniboss(self):
+        """Create the Nature Spirit mini boss for floor 5."""
+        floor_number = 5
+        name = "Nature Spirit (BOSS)"
+        # Lower health, much bigger shield than regular spirits
+        base_health = 40 + floor_number * 6  # 70 HP (lower than normal 90)
+        base_attack = 8 + floor_number * 2  # 18 attack
+        base_defense = 4 + floor_number
+        shield_cap = 8 + floor_number * 4  # 28 shield (much higher than normal 13)
+        
+        boss = PetSpirit(
+            name,
+            "Nature",
+            level=floor_number,
+            health=base_health,
+            ad=base_attack,
+            shield=shield_cap,
+            defense_power=base_defense,
+        )
+        boss.shield = shield_cap
+        
+        # Initialize poison stacks on the boss (for tracking on player)
+        boss.poison_stacks = 0
+        
+        # Special cards for the Nature Spirit boss
+        # 1. Special Poison - no CD, scales with 1/10 of attack damage, does true damage, stacks
+        poison_damage = max(1, boss.attack_damage // 10)  # 1/10 of attack (1 damage at floor 5)
+        boss.add_card("special", Card(
+            "Toxic Spores", 
+            "special", 
+            poison_damage, 
+            f"Apply {poison_damage} poison (true dmg, stacks, lasts forever)",
+            effect="poison_no_cd"
+        ))
+        
+        # 2. Shield Buff card
+        boss.add_card("defense", Card(
+            "Overgrowth", 
+            "defense", 
+            base_defense + 5, 
+            "Summon thick vines to fortify shield"
+        ))
+        
+        # 3. Shield Regrow - instantly regrows shield
+        boss.add_card("heal", Card(
+            "Regeneration", 
+            "heal", 
+            shield_cap, 
+            "Nature's power instantly restores shield",
+            effect="shield_regrow"
+        ))
+        
+        # 4. Normal attack
+        boss.add_card("attack", Card(
+            "Thorn Strike", 
+            "attack", 
+            0, 
+            "Attack with sharp thorns"
+        ))
+        
+        return boss
+    
+    def _create_earth_spirit_miniboss(self):
+        """Create the Earth Spirit mini boss for floor 10."""
+        floor_number = 10
+        name = "Earth Spirit (BOSS)"
+        # Much higher health, big shield, high defense, moderate attack
+        base_health = 40 + floor_number * 14  # 180 HP (much higher than normal 140)
+        base_attack = 8 + floor_number * 1.6  # 24 attack (lower than normal 28)
+        base_defense = 4 + floor_number * 2  # 24 defense (much higher than normal 14)
+        shield_cap = 8 + floor_number * 3  # 38 shield (much higher than normal 18)
+        
+        boss = PetSpirit(
+            name,
+            "Earth",
+            level=floor_number,
+            health=base_health,
+            ad=int(base_attack),
+            shield=shield_cap,
+            defense_power=int(base_defense),
+        )
+        boss.shield = shield_cap
+        
+        # Special cards for the Earth Spirit boss - focused on defense/health/shield
+        # 1. Normal attack
+        boss.add_card("attack", Card(
+            "Boulder Smash", 
+            "attack", 
+            0, 
+            "Crush enemies with a heavy stone"
+        ))
+        
+        # 2. Super defense card - adds lots of shield and temporary defense
+        boss.add_card("defense", Card(
+            "Stone Wall", 
+            "defense", 
+            base_defense + 10, 
+            "Erect an impenetrable barrier of stone",
+            effect="earth_defense"
+        ))
+        
+        # 3. Strong heal
+        boss.add_card("heal", Card(
+            "Earth's Blessing", 
+            "heal", 
+            30 + floor_number * 2, 
+            "Draw vitality from the earth itself"
+        ))
+        
+        # 4. Special - Fortify (increases max health and defense temporarily)
+        boss.add_card("special", Card(
+            "Fortify", 
+            "special", 
+            20, 
+            "Harden defenses, gaining shield and boosting defense by 15%",
+            effect="fortify"
+        ))
+        
+        return boss
 
     def get_enemy_at(self, coord):
         return self.enemies.get(coord)

@@ -8,7 +8,7 @@ import json
 import math
 from collections import deque
 from NPC import NPC
-from Dialogues import DIALOGUES
+from translations import Translations, get_text
 from Home import Home, Basement, City, UTF8, PLAYER_CHAR
 from Rooms import FireStationRoom, HospitalRoom, LibraryRoom, MarketRoom, CityHallRoom, Dungeon
 from Player import Player
@@ -264,7 +264,7 @@ def _prompt_player_card(pet, enemy_pet=None):
 
     def draw_card_menu():
         _clear_console()
-        print("Dungeon Battle - Select Your Card")
+        print(get_text('battle', 'select_card'))
         print("=" * 50)
         print(_format_pet_status(pet))
         if enemy_pet:
@@ -286,17 +286,17 @@ def _prompt_player_card(pet, enemy_pet=None):
             elif card.card_type == "defense":
                 print(f"    SHIELD: +{max(pet.defense_power, card.power)}")
             elif card.card_type == "heal":
-                print(f"    HEAL: +{card.power}")
+                print(f"    {get_text('battle', 'heal')}: +{card.power}")
             print(f"    {card.description}")
 
             if idx - 1 == cursor and enemy_pet and card.card_type in ("attack", "special"):
                 remain, dmg, blocked = _predict_enemy_after(pet, enemy_pet, card)
                 if card.card_type == "special":
-                    print(f"    → After use: Enemy {remain}/{enemy_pet.max_health} (true dmg {dmg}, ignores shield)")
+                    print("    " + get_text('battle', 'after_use_true').format(remain, enemy_pet.max_health, dmg))
                 else:
-                    print(f"    → After use: Enemy {remain}/{enemy_pet.max_health} (dmg {dmg}, blocked {blocked})")
+                    print("    " + get_text('battle', 'after_use_normal').format(remain, enemy_pet.max_health, dmg, blocked))
             if idx - 1 == cursor and cd > 0:
-                print(f"    ON COOLDOWN: {cd} turn(s) remaining")
+                print("    " + get_text('battle', 'on_cooldown').format(cd))
 
     draw_card_menu()
 
@@ -330,9 +330,9 @@ def _prompt_player_card(pet, enemy_pet=None):
                 if chosen.card_type == "special" and cd > 0:
                     _clear_console()
                     print("=" * 60)
-                    print(f"{chosen.name} is on cooldown: {cd} turn(s) remaining")
+                    print(get_text('battle', 'card_on_cooldown').format(chosen.name, cd))
                     print("=" * 60)
-                    print("\nPress any key to continue...")
+                    print("\n" + get_text('ui', 'press_any_key'))
                     while not msvcrt.kbhit():
                         time.sleep(0.02)
                     msvcrt.getwch()
@@ -406,8 +406,10 @@ def _choose_enemy_card(player_pet, enemy_pet):
     best_score = float('-inf')
     
     for card in cards:
-        if card.card_type == "special" and _get_cooldown(enemy_pet, card) > 0:
-            continue  # skip specials on cooldown
+        # Special handling for poison_no_cd - never skip it due to cooldown
+        effect = getattr(card, "effect", None)
+        if card.card_type == "special" and effect != "poison_no_cd" and _get_cooldown(enemy_pet, card) > 0:
+            continue  # skip specials on cooldown (except poison which has no CD)
         score = _evaluate_card_choice(player_pet, enemy_pet, card)
         if score > best_score:
             best_score = score
@@ -423,6 +425,57 @@ def _apply_card_effect(attacker, defender, card, allies=None):
     name = card.name if card else "Basic Attack"
 
     # Custom effects first
+    # Special poison effect - no cooldown, stacks, true damage
+    if effect == "poison_no_cd":
+        poison_dmg = card.power if card else 0
+        # Initialize poison stacks if not present
+        if not hasattr(defender, 'poison_stacks'):
+            defender.poison_stacks = 0
+        if not hasattr(defender, 'poison_damage_per_stack'):
+            defender.poison_damage_per_stack = 0
+        
+        # Add a poison stack
+        defender.poison_stacks += 1
+        defender.poison_damage_per_stack = poison_dmg
+        
+        return f"{attacker.name} uses {name}! Applied {poison_dmg} poison (Stack {defender.poison_stacks}). This will deal {poison_dmg * defender.poison_stacks} true damage each turn!"
+    
+    # Shield regrow effect - instantly restores shield to max
+    if effect == "shield_regrow":
+        old_shield = attacker.shield
+        attacker.shield = attacker.max_shield
+        gained = attacker.shield - old_shield
+        return f"{attacker.name} uses {name}! Shield instantly restored from {old_shield} to {attacker.shield} (+{gained})!"
+    
+    # Earth defense - adds extra shield and temporary defense bonus
+    if effect == "earth_defense":
+        gain = card.power if card else 0
+        if attacker.max_shield == 0:
+            attacker.max_shield = gain
+        cap = attacker.max_shield or gain
+        old_shield = attacker.shield
+        attacker.shield = min(cap, attacker.shield + gain)
+        shield_gained = attacker.shield - old_shield
+        # Add temporary defense bonus
+        bonus_def = 10
+        attacker.defense_power += bonus_def
+        return f"{attacker.name} uses {name}! +{shield_gained} shield and +{bonus_def}% defense!"
+    
+    # Fortify - increases shield and defense significantly
+    if effect == "fortify":
+        shield_gain = card.power if card else 0
+        if attacker.max_shield == 0:
+            attacker.max_shield = shield_gain
+        cap = attacker.max_shield or shield_gain
+        old_shield = attacker.shield
+        attacker.shield = min(cap, attacker.shield + shield_gain)
+        shield_gained = attacker.shield - old_shield
+        # Increase defense by 15%
+        def_boost = 15
+        attacker.defense_power += def_boost
+        _set_cooldown(attacker, card, 3)
+        return f"{attacker.name} uses {name}! Fortified with +{shield_gained} shield and +{def_boost}% defense!"
+    
     if effect == "team_heal":
         heal_amount = card.power if card else 0
         attacker.heal(heal_amount)
@@ -503,6 +556,14 @@ def _run_battle(player_pet, enemy_pet, world_state=None, player_allies=None, ene
     _ensure_cooldowns(enemy_pet)
     _ensure_shield_regen(player_pet)
     _ensure_shield_regen(enemy_pet)
+    
+    # Initialize poison tracking
+    if not hasattr(player_pet, 'poison_stacks'):
+        player_pet.poison_stacks = 0
+        player_pet.poison_damage_per_stack = 0
+    if not hasattr(enemy_pet, 'poison_stacks'):
+        enemy_pet.poison_stacks = 0
+        enemy_pet.poison_damage_per_stack = 0
 
     player_allies = player_allies or []
     enemy_allies = enemy_allies or []
@@ -514,15 +575,37 @@ def _run_battle(player_pet, enemy_pet, world_state=None, player_allies=None, ene
         _tick_cooldowns(enemy_pet)
         _tick_shield_regen(player_pet)
         _tick_shield_regen(enemy_pet)
+        
+        # Apply poison damage at the start of each turn (true damage)
+        poison_messages = []
+        if player_pet.poison_stacks > 0:
+            poison_total = player_pet.poison_stacks * player_pet.poison_damage_per_stack
+            player_pet.take_damage(poison_total)
+            poison_messages.append(get_text('battle', 'poison_damage').format(player_pet.name, poison_total, player_pet.poison_stacks))
+        if enemy_pet.poison_stacks > 0:
+            poison_total = enemy_pet.poison_stacks * enemy_pet.poison_damage_per_stack
+            enemy_pet.take_damage(poison_total)
+            poison_messages.append(get_text('battle', 'poison_damage').format(enemy_pet.name, poison_total, enemy_pet.poison_stacks))
+        
         _clear_console()
-        print("Dungeon Battle")
+        print(get_text('battle', 'title'))
         print("=" * 40)
         print(_format_pet_status(player_pet))
+        if player_pet.poison_stacks > 0:
+            print("  " + get_text('battle', 'poisoned').format(player_pet.poison_stacks, player_pet.poison_stacks * player_pet.poison_damage_per_stack))
         print(_format_pet_status(enemy_pet))
+        if enemy_pet.poison_stacks > 0:
+            print("  " + get_text('battle', 'poisoned').format(enemy_pet.poison_stacks, enemy_pet.poison_stacks * enemy_pet.poison_damage_per_stack))
         print()
+        
+        # Display poison damage messages
+        for msg in poison_messages:
+            print(msg)
+        if poison_messages:
+            print()
         for line in _render_cards(player_pet):
             print(line)
-        print("(Press Enter for a basic attack)")
+        print(get_text('battle', 'press_enter_attack'))
 
         player_card = _prompt_player_card(player_pet, enemy_pet)
         summary = _apply_card_effect(player_pet, enemy_pet, player_card, allies=player_allies)
@@ -546,6 +629,12 @@ def _run_battle(player_pet, enemy_pet, world_state=None, player_allies=None, ene
     # Restore defense values in case temporary battle buffs were applied
     player_pet.defense_power = player_base_def
     enemy_pet.defense_power = enemy_base_def
+    
+    # Clear poison stacks after battle
+    player_pet.poison_stacks = 0
+    player_pet.poison_damage_per_stack = 0
+    enemy_pet.poison_stacks = 0
+    enemy_pet.poison_damage_per_stack = 0
 
     return player_pet.is_alive()
 
@@ -563,7 +652,7 @@ def _handle_post_move_event(world_state, areas, player, player_pos, prev_pos, re
     active_pet = player.get_first_living_pet()
     if not active_pet:
         _clear_console()
-        print("You need a healthy pet spirit to fight.")
+        print(get_text('battle', 'need_pet'))
         time.sleep(1.2)
         with render_lock:
             structure.restore_cell(player_pos[0], player_pos[1])
@@ -584,37 +673,201 @@ def _handle_post_move_event(world_state, areas, player, player_pos, prev_pos, re
         structure.mark_enemy_defeated((player_pos[0], player_pos[1]))
         redraw_flag[0] = True
         _clear_console()
-        print(f"{enemy.name} defeated! Remaining enemies: {structure.enemies_remaining}")
+        print(get_text('battle', 'defeated').format(enemy.name, structure.enemies_remaining))
+        
+        # Check if this is the Nature Spirit boss and hasn't been captured yet
+        is_nature_boss = "Nature Spirit (BOSS)" in enemy.name
+        already_captured = world_state.get("nature_spirit_captured", False)
+        
+        if is_nature_boss and not already_captured:
+            _clear_console()
+            print("=" * 60)
+            print(get_text('boss', 'nature_header'))
+            print("=" * 60)
+            print()
+            print(get_text('boss', 'nature_recognize').format(enemy.name))
+            print(get_text('boss', 'nature_bond'))
+            print()
+            print(get_text('boss', 'nature_joined'))
+            print()
+            print(f"  Name: {enemy.name}")
+            print(f"  Element: {enemy.element}")
+            print(f"  Level: {enemy.level}")
+            print(f"  Max HP: {enemy.max_health}")
+            print(f"  Max Shield: {enemy.max_shield}")
+            print(f"  Attack: {enemy.attack_damage}")
+            print()
+            print(get_text('boss', 'nature_abilities'))
+            print(get_text('boss', 'nature_ability_1'))
+            print(get_text('boss', 'nature_ability_2'))
+            print(get_text('boss', 'nature_ability_3'))
+            print(get_text('boss', 'nature_ability_4'))
+            print()
+            print("=" * 60)
+            
+            # Create a fresh copy of the boss for the player (with full health)
+            from PetSpirit import PetSpirit, Card
+            captured_spirit = PetSpirit(
+                "Nature Spirit",
+                "Nature",
+                level=5,
+                health=70,
+                ad=18,
+                shield=28,
+                defense_power=9
+            )
+            captured_spirit.shield = 28
+            
+            # Add all the special cards
+            poison_damage = max(1, captured_spirit.attack_damage // 10)
+            captured_spirit.add_card("special", Card(
+                "Toxic Spores", 
+                "special", 
+                poison_damage, 
+                f"Apply {poison_damage} poison (true dmg, stacks, lasts forever)",
+                effect="poison_no_cd"
+            ))
+            captured_spirit.add_card("defense", Card(
+                "Overgrowth", 
+                "defense", 
+                14, 
+                "Summon thick vines to fortify shield"
+            ))
+            captured_spirit.add_card("heal", Card(
+                "Regeneration", 
+                "heal", 
+                28, 
+                "Nature's power instantly restores shield",
+                effect="shield_regrow"
+            ))
+            captured_spirit.add_card("attack", Card(
+                "Thorn Strike", 
+                "attack", 
+                0, 
+                "Attack with sharp thorns"
+            ))
+            
+            # Add to player's pet inventory
+            player.add_pet(captured_spirit)
+            world_state["nature_spirit_captured"] = True
+            
+            print("\n" + get_text('ui', 'press_any_key'))
+            import msvcrt
+            while not msvcrt.kbhit():
+                time.sleep(0.02)
+            msvcrt.getwch()
+        
+        # Check if this is the Earth Spirit boss and hasn't been captured yet
+        is_earth_boss = "Earth Spirit (BOSS)" in enemy.name
+        earth_already_captured = world_state.get("earth_spirit_captured", False)
+        
+        if is_earth_boss and not earth_already_captured:
+            _clear_console()
+            print("=" * 60)
+            print(get_text('boss', 'earth_header'))
+            print("=" * 60)
+            print()
+            print(get_text('boss', 'earth_acknowledge').format(enemy.name))
+            print(get_text('boss', 'earth_pledge'))
+            print()
+            print(get_text('boss', 'earth_joined'))
+            print()
+            print(f"  Name: {enemy.name}")
+            print(f"  Element: {enemy.element}")
+            print(f"  Level: {enemy.level}")
+            print(f"  Max HP: {enemy.max_health}")
+            print(f"  Max Shield: {enemy.max_shield}")
+            print(f"  Attack: {enemy.attack_damage}")
+            print(f"  Defense: {enemy.defense_power}%")
+            print()
+            print(get_text('boss', 'earth_abilities'))
+            print(get_text('boss', 'earth_ability_1'))
+            print(get_text('boss', 'earth_ability_2'))
+            print(get_text('boss', 'earth_ability_3'))
+            print(get_text('boss', 'earth_ability_4'))
+            print()
+            print("=" * 60)
+            
+            # Create a fresh copy of the boss for the player (with full health)
+            from PetSpirit import PetSpirit, Card
+            captured_spirit = PetSpirit(
+                "Earth Spirit",
+                "Earth",
+                level=10,
+                health=180,
+                ad=24,
+                shield=38,
+                defense_power=24
+            )
+            captured_spirit.shield = 38
+            
+            # Add all the special cards
+            captured_spirit.add_card("attack", Card(
+                "Boulder Smash", 
+                "attack", 
+                0, 
+                "Crush enemies with a heavy stone"
+            ))
+            captured_spirit.add_card("defense", Card(
+                "Stone Wall", 
+                "defense", 
+                34, 
+                "Erect an impenetrable barrier of stone",
+                effect="earth_defense"
+            ))
+            captured_spirit.add_card("heal", Card(
+                "Earth's Blessing", 
+                "heal", 
+                50, 
+                "Draw vitality from the earth itself"
+            ))
+            captured_spirit.add_card("special", Card(
+                "Fortify", 
+                "special", 
+                20, 
+                "Harden defenses, gaining shield and boosting defense by 15%",
+                effect="fortify"
+            ))
+            
+            # Add to player's pet inventory
+            player.add_pet(captured_spirit)
+            world_state["earth_spirit_captured"] = True
+            
+            print("\n" + get_text('ui', 'press_any_key'))
+            import msvcrt
+            while not msvcrt.kbhit():
+                time.sleep(0.02)
+            msvcrt.getwch()
         
         # Check for item drop
         dungeon_floor = world_state.get('dungeon_floor', 1)
         dropped_item = generate_random_item(dungeon_floor)
         if dropped_item:
             _add_item_to_inventory(player, dropped_item)
-            print(f"\n💎 {enemy.name} dropped: {dropped_item}")
+            print("\n" + get_text('battle', 'item_dropped').format(enemy.name, dropped_item))
             print(f"   {dropped_item.description}")
         
         time.sleep(1.5)
     else:
         _clear_console()
-        print(f"{active_pet.name} was defeated. Retreating to the city gate.")
+        print(get_text('battle', 'pet_defeated').format(active_pet.name))
         time.sleep(1.0)
         
         # Show tutorial message on first defeat
         if not world_state.get("first_defeat_shown", False):
             _clear_console()
             print("=" * 50)
-            print("DEFEAT - TUTORIAL")
+            print(get_text('ui', 'defeat_header'))
             print("=" * 50)
             print()
-            print("Your pet has been defeated in battle!")
+            print(get_text('ui', 'defeat_message'))
             print()
-            print("TIP: You can heal your pets at the HOSPITAL in the city.")
-            print("     Walk inside the hospital and press 'E' near the")
-            print("     medical cross (+) to heal your pets for FREE!")
+            print(get_text('ui', 'defeat_tip'))
+            print(get_text('ui', 'defeat_tip2'))
+            print(get_text('ui', 'defeat_tip3'))
             print()
             print("=" * 50)
-            print("\nPress any key to continue...")
+            print("\n" + get_text('ui', 'press_any_key'))
             import msvcrt
             while not msvcrt.kbhit():
                 time.sleep(0.02)
@@ -679,10 +932,10 @@ def _open_hospital_healing_menu(player, world_state):
     pets = [p for p in player.get_pets() if isinstance(p, PetSpirit)]
     if not pets:
         _clear_console()
-        print("Hospital Healing")
+        print(get_text('ui', 'hospital_header'))
         print("=" * 40)
-        print("You have no pets to heal.")
-        print("\nPress any key to continue...")
+        print(get_text('ui', 'hospital_no_pets'))
+        print("\n" + get_text('ui', 'press_any_key'))
         while not msvcrt.kbhit():
             time.sleep(0.02)
         msvcrt.getwch()
@@ -692,23 +945,23 @@ def _open_hospital_healing_menu(player, world_state):
     
     def draw_menu():
         _clear_console()
-        print("Hospital Healing - Select Pet to Heal")
+        print(get_text('ui', 'hospital_select'))
         print("=" * 40)
-        print("All healing is FREE at the hospital!")
+        print(get_text('ui', 'hospital_free'))
         print()
         
         for idx, pet in enumerate(pets):
             marker = "▶" if idx == cursor else " "
-            status = "FULL HP" if pet.health >= pet.max_health else f"{pet.health}/{pet.max_health} HP"
+            status = get_text('ui', 'hospital_full_hp') if pet.health >= pet.max_health else f"{pet.health}/{pet.max_health} HP"
             print(f"{marker} {idx + 1}. {pet.name} - {status}")
             if pet.health >= pet.max_health:
-                print(f"     Already at full health!")
+                print(f"     {get_text('ui', 'hospital_already_full')}")
             else:
                 heal_amount = pet.max_health - pet.health
-                print(f"     Will heal +{heal_amount} HP")
+                print(f"     {get_text('ui', 'hospital_will_heal').format(heal_amount)}")
         
         print()
-        print("Arrow keys/W/S to navigate, Enter to heal, ESC to cancel")
+        print(get_text('ui', 'hospital_controls'))
     
     draw_menu()
     
@@ -733,7 +986,7 @@ def _open_hospital_healing_menu(player, world_state):
                 selected_pet = pets[cursor]
                 if selected_pet.health >= selected_pet.max_health:
                     _clear_console()
-                    print(f"{selected_pet.name} is already at full health!")
+                    print(get_text('ui', 'hospital_pet_full').format(selected_pet.name))
                     time.sleep(1.0)
                     draw_menu()
                 else:
@@ -741,9 +994,9 @@ def _open_hospital_healing_menu(player, world_state):
                     selected_pet.health = selected_pet.max_health
                     selected_pet.shield = 0  # Reset shield
                     _clear_console()
-                    print(f"\n{selected_pet.name} has been fully healed!")
+                    print("\n" + get_text('ui', 'hospital_healed').format(selected_pet.name))
                     print(f"HP: {old_health} → {selected_pet.health}")
-                    print("\nPress any key to continue...")
+                    print("\n" + get_text('ui', 'press_any_key'))
                     while not msvcrt.kbhit():
                         time.sleep(0.02)
                     msvcrt.getwch()
@@ -914,7 +1167,7 @@ def _key_listener(world_state, areas, player_pos, running_flag, player, inventor
                 if world_state.get("name") == "fire_station":
                     from Rooms import FireStationRoom
                     from Items import AllStatItem
-                    from Dialogues import DIALOGUES
+                    from translations import Translations
                     
                     if isinstance(structure, FireStationRoom):
                         y, x = player_pos[0], player_pos[1]
@@ -930,7 +1183,7 @@ def _key_listener(world_state, areas, player_pos, running_flag, player, inventor
                                 
                                 # Show dialogue
                                 dialogue_key = (lang, 'firestation', 'wall_image_beidl', 0, 'start')
-                                dialogue = DIALOGUES.get(dialogue_key, "")
+                                dialogue = Translations.get(dialogue_key, "")
                                 if dialogue:
                                     print(f"\n{dialogue}")
                                 
@@ -967,7 +1220,7 @@ def _key_listener(world_state, areas, player_pos, running_flag, player, inventor
                                 
                                 # Show dialogue
                                 dialogue_key = (lang, 'firestation', 'wall_image_liebenstein', 0, 'start')
-                                dialogue = DIALOGUES.get(dialogue_key, "")
+                                dialogue = Translations.get(dialogue_key, "")
                                 if dialogue:
                                     print(f"\n{dialogue}")
                                 
@@ -1227,12 +1480,12 @@ def _find_path_step(structure, start, target, avoid=None):
 def _get_dialogue_line(world_state, kind, name_or_key, part, quest_status):
     lang = world_state.get('language', 'en')
     key = (lang, kind, name_or_key, part, quest_status)
-    if key in DIALOGUES:
-        return DIALOGUES[key]
+    if key in Translations:
+        return Translations[key]
     # Fallbacks
     fallback_start = (lang, kind, name_or_key, 0, 'start')
-    if fallback_start in DIALOGUES:
-        return DIALOGUES[fallback_start]
+    if fallback_start in Translations:
+        return Translations[fallback_start]
     return "..."
 
 
@@ -1289,7 +1542,7 @@ def _open_npc_dialogue(npc, world_state, player=None):
     # Advance part if next exists, else loop back to 0
     next_part = npc.part + 1
     lang = world_state.get('language', 'en')
-    if (lang, 'npc', npc.name, next_part, status) in DIALOGUES:
+    if (lang, 'npc', npc.name, next_part, status) in Translations:
         npc.part = next_part
     else:
         # Keep 'in_progress' at part 0 (repeat reminder) until quest condition changes
@@ -2360,12 +2613,12 @@ def _prompt_start_menu(save_exists: bool):
 
     def draw():
         _clear_console()
-        print('Welcome')
+        print(get_text('ui', 'welcome_header'))
         print('=' * 20)
         for i, opt in enumerate(options):
             marker = '▶' if i == idx else ' '
             print(f"{marker} {opt}")
-        print('\nUse Up/Down or W/S, Enter to confirm')
+        print('\n' + get_text('ui', 'menu_controls'))
 
     draw()
     while True:
@@ -2445,7 +2698,7 @@ def _play_story_intro(world_state):
     part = 0
     while True:
         key = (lang, 'story', 'intro', part, quest_status)
-        line = DIALOGUES.get(key)
+        line = Translations.get(key)
         if line is None:
             break
 
@@ -2507,7 +2760,7 @@ if __name__ == "__main__":
     start_choice = _prompt_start_menu(os.path.exists('savegame.json'))
     if start_choice == 'exit':
         _clear_console()
-        print('Goodbye!')
+        print(get_text('ui', 'goodbye'))
         sys.stdout.flush()
         raise SystemExit(0)
 
@@ -2516,7 +2769,7 @@ if __name__ == "__main__":
     if start_choice == 'load_game':
         player, world_state = _load_game('savegame.json', areas)
         if player is None or world_state is None:
-            print('Load failed or save missing. Starting new game...')
+            print(get_text('ui', 'load_failed'))
             time.sleep(1.0)
 
 
