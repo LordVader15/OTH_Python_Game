@@ -126,7 +126,7 @@ def _create_water_pet():
     """Factory for the harbor water pet with its bespoke card kit."""
     from PetSpirit import PetSpirit, Card
 
-    pet = PetSpirit("Brook", "Water", level=1, health=110, ad=8, shield=15, defense_power=8)
+    pet = PetSpirit("Droplet", "Water", level=1, health=110, ad=8, shield=15, defense_power=8)
     pet.add_card("attack", Card("Tide Jab", "attack", 0, "A quick splash that uses the pet's ATK."))
     pet.add_card(
         "defense",
@@ -675,6 +675,13 @@ def _handle_post_move_event(world_state, areas, player, player_pos, prev_pos, re
         _clear_console()
         print(get_text('battle', 'defeated').format(enemy.name, structure.enemies_remaining))
         
+        # Increment quest progress if player has an active quest
+        if player and hasattr(player, 'quest_system'):
+            player.quest_system.increment_enemy_count()
+            active_quest = player.quest_system.get_active_quest()
+            if active_quest:
+                print(f"Quest Progress: {active_quest.progress()}")
+        
         # Check if this is the Nature Spirit boss and hasn't been captured yet
         is_nature_boss = "Nature Spirit (BOSS)" in enemy.name
         already_captured = world_state.get("nature_spirit_captured", False)
@@ -835,6 +842,20 @@ def _handle_post_move_event(world_state, areas, player, player_pos, prev_pos, re
             
             print("\n" + get_text('ui', 'press_any_key'))
             import msvcrt
+            while not msvcrt.kbhit():
+                time.sleep(0.02)
+            msvcrt.getwch()
+            
+            # Display ending story sequence
+            _clear_console()
+            print("=" * 60)
+            print()
+            for i in range(3):
+                print(get_text('story', 'end', i))
+                print()
+                time.sleep(0.8)
+            print("=" * 60)
+            print("\n" + get_text('ui', 'press_any_key'))
             while not msvcrt.kbhit():
                 time.sleep(0.02)
             msvcrt.getwch()
@@ -1066,6 +1087,17 @@ def _select_battle_pet(player, current_pet, world_state):
         time.sleep(0.05)
 
 
+def _check_for_cheat(player):
+    """Check if any pet has all stats at 999+ (indicating cheating)."""
+    for pet in player.get_pets():
+        if (pet.health >= 999 and pet.max_health >= 999 and 
+            pet.shield >= 999 and pet.max_shield >= 999 and
+            pet.attack_damage >= 999 and pet.defense_power >= 999 and
+            pet.level >= 999):
+            return True
+    return False
+
+
 def _key_listener(world_state, areas, player_pos, running_flag, player, inventory_flag, redraw_flag, render_lock):
     import msvcrt
 
@@ -1091,6 +1123,27 @@ def _key_listener(world_state, areas, player_pos, running_flag, player, inventor
             )
 
     while running_flag[0]:
+        # Check for cheat detection
+        if _check_for_cheat(player):
+            _clear_console()
+            print("=" * 60)
+            print()
+            print(get_text('story', 'cheat'))
+            print()
+            print("=" * 60)
+            time.sleep(2.0)
+            
+            # Delete the savefile
+            try:
+                if os.path.exists('savegame.json'):
+                    os.remove('savegame.json')
+            except Exception:
+                pass
+            
+            # Exit the game
+            running_flag[0] = False
+            break
+        
         if msvcrt.kbhit():
             # Don't consume input if in battle or menu - let those handlers read it
             if world_state.get("in_battle") or world_state.get("in_menu"):
@@ -1520,8 +1573,72 @@ def _update_npc_quest(npc, world_state, player=None):
     return npc.quest
 
 
+def _open_quest_dialogue(npc, world_state, player):
+    """Handle dialogue and quest interactions with the Major NPC."""
+    import msvcrt
+    
+    if not hasattr(player, 'quest_system'):
+        return
+    
+    quest_system = player.quest_system
+    active_quest = quest_system.get_active_quest()
+    
+    # Determine dialogue status
+    if active_quest and not active_quest.is_completed():
+        status = 'quest_active'
+    elif active_quest and active_quest.is_completed():
+        status = 'quest_complete'
+    else:
+        status = 'quest_offer'
+    
+    # Show dialogue
+    _clear_console()
+    print("=" * 60)
+    print(f"{npc.name}")
+    print("-" * 60)
+    
+    text = _get_dialogue_line(world_state, 'npc', npc.name, npc.part, status)
+    print(text)
+    print("=" * 60)
+    
+    # Handle quest states
+    if status == 'quest_offer':
+        # Offer a new quest
+        print("\nYou have accepted a new quest!")
+        new_quest = quest_system.offer_next_quest()
+        quest_system.set_active_quest(new_quest)
+        print(f"Quest: {new_quest.title}")
+        print(f"Description: {new_quest.description}")
+        print(f"Objective: Defeat {new_quest.enemies_to_kill} enemies")
+        print(f"Reward: {new_quest.reward_item}")
+    elif status == 'quest_active':
+        # Show quest progress
+        print(f"\nCurrent Quest: {active_quest.title}")
+        print(f"Progress: {active_quest.progress()} enemies defeated")
+        print(f"Description: {active_quest.description}")
+    elif status == 'quest_complete':
+        # Complete the quest and give reward
+        print(f"\nQuest Completed: {active_quest.title}")
+        reward = quest_system.complete_active_quest()
+        if reward:
+            player._item_inventory.append(reward)
+            print(f"You received: {reward}")
+    
+    print("\n" + "=" * 60)
+    print("\nPress any key to continue...")
+    while not msvcrt.kbhit():
+        time.sleep(0.02)
+    msvcrt.getwch()
+
+
+
 def _open_npc_dialogue(npc, world_state, player=None):
     import msvcrt
+    
+    # Special handling for the Major NPC - Quest system
+    if npc.name == "Major" and player:
+        _open_quest_dialogue(npc, world_state, player)
+        return
     
     # Update quest and use npc.quest for dialogue status
     _update_npc_quest(npc, world_state, player)
@@ -1888,12 +2005,19 @@ def _open_inventory_screen(player: Player, inventory_flag, redraw_flag):
         print("PETS".center(90))
         print("=" * 90)
         
-        # Display pets
+        # Display pets - show up to 4 pets with Empty padding
         from PetSpirit import PetSpirit
-        for idx, pet in enumerate(player._pet_inventory[:4], 1):  # Show up to 4 pets
+        display_pets = list(player._pet_inventory[:4])  # Get first 4 pets
+        # Pad with Empty if needed
+        while len(display_pets) < 4:
+            display_pets.append("Empty")
+        
+        for idx, pet in enumerate(display_pets, 1):
             if isinstance(pet, PetSpirit):
                 status = f"HP:{pet.health}/{pet.max_health}"
                 print(f"  {idx}. {pet.name} ({pet.element} Lv.{pet.level}) - {status}")
+            elif pet == "Empty":
+                print(f"  {idx}. Empty")
             else:
                 print(f"  {idx}. {pet}")
         
@@ -1908,9 +2032,9 @@ def _open_inventory_screen(player: Player, inventory_flag, redraw_flag):
     def show_pet_details_by_index(pet_idx: int):
         from PetSpirit import PetSpirit
 
-        if pet_idx < 0 or pet_idx >= len(player._pet_inventory):
+        if pet_idx < 1 or pet_idx > 4 or pet_idx > len(player._pet_inventory):
             return
-        pet = player._pet_inventory[pet_idx]
+        pet = player._pet_inventory[pet_idx - 1]  # Convert 1-based to 0-based index
         if not isinstance(pet, PetSpirit):
             _clear_console()
             print("No pet in that slot.")
@@ -2147,14 +2271,13 @@ def _open_inventory_with_extra(player: Player, inventory_flag, redraw_flag, stru
         chest = chest[:C_SLOTS]
         structure._chest_contents = chest
 
-    # Prepare pet inventory (2x2)
+    # Prepare pet inventory (2x2) - work on a fixed-size copy during UI
     PET_COLS = 2
     PET_ROWS = 2
     PET_SLOTS = PET_ROWS * PET_COLS
-    if len(p._pet_inventory) < PET_SLOTS:
-        p._pet_inventory.extend(["Empty"] * (PET_SLOTS - len(p._pet_inventory)))
-    else:
-        p._pet_inventory = p._pet_inventory[:PET_SLOTS]
+    working_pets = list(p._pet_inventory[:PET_SLOTS])
+    if len(working_pets) < PET_SLOTS:
+        working_pets.extend(["Empty"] * (PET_SLOTS - len(working_pets)))
 
     selected = None  # (area, idx)
     area = "chest"  # Start in chest
@@ -2214,7 +2337,7 @@ def _open_inventory_with_extra(player: Player, inventory_flag, redraw_flag, stru
             print()
 
         prepared_player = [str(x) for x in p._item_inventory]
-        prepared_pets = [str(x) for x in p._pet_inventory]
+        prepared_pets = [str(x) for x in working_pets]  # Use working copy for display
         prepared_chest = [str(x) for x in chest]
 
         # Build display-safe copies without mutating underlying inventories
@@ -2222,9 +2345,7 @@ def _open_inventory_with_extra(player: Player, inventory_flag, redraw_flag, stru
         if len(display_player) < P_SLOTS:
             display_player.extend(["Empty"] * (P_SLOTS - len(display_player)))
 
-        display_pets = prepared_pets[:PET_SLOTS]
-        if len(display_pets) < PET_SLOTS:
-            display_pets.extend(["Empty"] * (PET_SLOTS - len(display_pets)))
+        display_pets = prepared_pets  # Already padded in working_pets
 
         display_chest = prepared_chest[:C_SLOTS]
         if len(display_chest) < C_SLOTS:
@@ -2282,7 +2403,7 @@ def _open_inventory_with_extra(player: Player, inventory_flag, redraw_flag, stru
                             if a == 'items':
                                 return p._item_inventory[i]
                             elif a == 'pets':
-                                return p._pet_inventory[i]
+                                return working_pets[i]
                             else:  # chest
                                 return chest[i]
                         
@@ -2290,7 +2411,7 @@ def _open_inventory_with_extra(player: Player, inventory_flag, redraw_flag, stru
                             if a == 'items':
                                 p._item_inventory[i] = val
                             elif a == 'pets':
-                                p._pet_inventory[i] = val
+                                working_pets[i] = val
                             else:  # chest
                                 chest[i] = val
 
@@ -2317,13 +2438,16 @@ def _open_inventory_with_extra(player: Player, inventory_flag, redraw_flag, stru
                         # persist chest back to structure
                         structure._chest_contents = chest
                 elif ch.lower() == 'v' and area == 'pets':
-                    pet = p._pet_inventory[cursor_idx] if cursor_idx < len(p._pet_inventory) else None
+                    pet = working_pets[cursor_idx] if cursor_idx < len(working_pets) else None
                     show_pet_details(pet)
                 elif ch == '\x1b':
                     # Esc -> close
                     break
             draw_ui()
         time.sleep(0.02)
+
+    # Persist pet inventory back to player, dropping placeholder slots
+    p._pet_inventory = [pet for pet in working_pets if pet != "Empty"]
 
     _clear_console()
     inventory_flag[0] = False
@@ -2353,14 +2477,6 @@ def update_changes(structure, prev_structure):
     
 
 def _render_char(char):
-    # Dynamic blink for NPCs (supports multiple glyphs)
-    if char in ('N', 'M'):
-        try:
-            if NPC_BLINK_ON:
-                return f"\x1b[5m{char}\x1b[0m"  # blink attribute
-            return char
-        except NameError:
-            return char
     # Only color enemies in dungeon; neutral 'E' in city for signage
     if char == 'E':
         try:
@@ -2380,7 +2496,10 @@ def _redraw_npcs(structure, npcs):
         try:
             _move_cursor(npc.row + 1 + row_offset, npc.col + 1)
             glyph = getattr(npc, 'glyph', 'N')
-            sys.stdout.write(_render_char(glyph))
+            if 'NPC_BLINK_ON' in globals() and NPC_BLINK_ON:
+                sys.stdout.write(f"\x1b[5m{glyph}\x1b[0m")
+            else:
+                sys.stdout.write(glyph)
         except Exception:
             continue
     sys.stdout.flush()
@@ -2415,6 +2534,13 @@ def _load_game(path, areas):
                 player._item_inventory.append(item)
             else:
                 player._item_inventory.append(str(item_data))
+        
+        # Load quest system
+        from Quests import QuestSystem
+        if pinfo.get('quests'):
+            player.quest_system = QuestSystem.from_dict(pinfo['quests'])
+        else:
+            player.quest_system = QuestSystem()
         
         player._pet_inventory = []
         for pd in pinfo.get('pets', []):
@@ -2486,6 +2612,16 @@ def _load_game(path, areas):
             'water_pet_caught': winfo.get('water_pet_caught', False),
         }
 
+        # Restore water pet if it was caught and not already in the pet list
+        if winfo.get('water_pet_caught', False):
+            water_pet_exists = any(
+                hasattr(p, 'name') and p.name == 'Droplet' 
+                for p in player._pet_inventory
+            )
+            if not water_pet_exists:
+                water_pet = _create_water_pet()
+                player.add_pet(water_pet)
+
         return player, world_state
     except Exception:
         return None, None
@@ -2543,6 +2679,7 @@ def _save_game(path, player: Player, world_state: dict):
             "score": player.score,
             "items": [serialize_item(x) for x in getattr(player, "_item_inventory", [])],
             "pets": [serialize_pet(x) for x in getattr(player, "_pet_inventory", [])],
+            "quests": player.quest_system.to_dict() if hasattr(player, "quest_system") else None,
         },
         "world": {
             "area": world_state.get("name"),
@@ -2752,7 +2889,7 @@ if __name__ == "__main__":
         'fire_station': [NPC('Sam', 'fire_station', 6, 15, glyph='S')],
         'hospital': [],
         'library': [],
-        'city_hall': [],
+        'city_hall': [NPC('Major', 'city_hall', 5, 10, glyph='M', quest='quest_offer')],
         'dungeon': [],
     }
 

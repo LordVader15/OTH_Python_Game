@@ -470,7 +470,17 @@ class City(Structure):
             "fire_station_entry",
         )
         self.register_portal(
+            (fire_door_row + 1, fire_left + 6),
+            "fire_station",
+            "fire_station_entry",
+        )
+        self.register_portal(
             (fire_door_row, fire_left + 11),
+            "fire_station",
+            "fire_station_entry",
+        )
+        self.register_portal(
+            (fire_door_row + 1, fire_left + 11),
             "fire_station",
             "fire_station_entry",
         )
@@ -488,6 +498,11 @@ class City(Structure):
             "hospital",
             "hospital_entry",
         )
+        self.register_portal(
+            (hospital_door_row + 1, hospital_door_col),
+            "hospital",
+            "hospital_entry",
+        )
         self.register_entry_point(
             "city_hospital",
             (hospital_door_row + 1, hospital_door_col),
@@ -499,6 +514,11 @@ class City(Structure):
         library_door_row = 14  # walkway_mid + 1 + 4 height
         self.register_portal(
             (library_door_row, library_door_col),
+            "library",
+            "library_entry",
+        )
+        self.register_portal(
+            (library_door_row + 1, library_door_col),
             "library",
             "library_entry",
         )
@@ -516,6 +536,11 @@ class City(Structure):
             "market",
             "market_entry",
         )
+        self.register_portal(
+            (market_door_row + 1, market_door_col),
+            "market",
+            "market_entry",
+        )
         self.register_entry_point(
             "city_market",
             (market_door_row + 1, market_door_col),
@@ -527,6 +552,11 @@ class City(Structure):
         hall_door_row = 7
         self.register_portal(
             (hall_door_row, hall_door_col),
+            "city_hall",
+            "cityhall_entry",
+        )
+        self.register_portal(
+            (hall_door_row + 1, hall_door_col),
             "city_hall",
             "cityhall_entry",
         )

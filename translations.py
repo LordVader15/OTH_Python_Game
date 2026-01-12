@@ -37,7 +37,7 @@ Translations = {
     ('de', 'npc', 'OldMan', 2, 'in_progress'): "Spezialangriffe ignorieren Verteidigung — heb sie für harte Gegner auf.",
     ('de', 'npc', 'OldMan', 0, 'complete'): "Du bist weit gekommen. Die Stadt ist sicherer dank dir.",
 
-    # Story examples (not yet used but ready)
+    # Story examples 
     ('en', 'story', 'intro', 0, 'start'): "Damm have I been hit by a truck??? Where am I?",
     ('en', 'story', 'intro', 1, 'start'): "This feels a bit different than usual... ",
     ('en', 'story', 'intro', 2, 'start'): "Wait why do I feel stuck in something like a Console? Have I been reborn?",
@@ -45,6 +45,11 @@ Translations = {
     ('en', 'story', 'intro', 4, 'start'): "But even though if it is a game I should be able to move around by pressing some keys. Like WASD maybe?",
     ('en', 'story', 'intro', 5, 'start'): "Also this world seems similar to the one before even my mother is here maybe I should talk to her. What is it in Games again for interactions...?",
     ('en', 'story', 'intro', 5, 'start'): "Was it I ? No that is always the inventory. Maybe E for interact? Let's try E.",
+    ('en', 'story', 'end', 0, 'start'): "Damm, even after beating this earth boss I still feel stuck in this game world...",
+    ('en', 'story', 'end', 1, 'start'): "It seems like I am stuck in this world forever... but maybe I can make the best out of it...",
+    ('en', 'story', 'end', 2, 'start'): "I still have all my 4 pets so lets make them strong and explore how deep these dungeons are... Until Eternity...",
+    ('en', 'story', 'cheat', 0, 'start'): "Error! Error! System malfunction detected! It seems like you Cheated and broke the game! Now your whole World gets deleted and all save files.",
+
 
     ('de', 'story', 'intro', 0, 'start'): "Verdammt, hat mich ein Laster erwischt??? Wo bin ich gelandet?",
     ('de', 'story', 'intro', 1, 'start'): "Das fühlt sich irgendwie anders an als sonst...",
@@ -53,6 +58,10 @@ Translations = {
     ('de', 'story', 'intro', 4, 'start'): "Wenn es ein Spiel ist, sollte ich mich doch mit ein paar Tasten bewegen können. Vielleicht mit WASD?",
     ('de', 'story', 'intro', 5, 'start'): "Diese Welt fühlt sich meiner alten sogar ähnlich an – sogar meine Mutter ist hier. Vielleicht sollte ich mit ihr reden.",
     ('de', 'story', 'intro', 5, 'start'): "Was war das nochmal I? Nein, das ist immer das Inventar. Vielleicht E für Interaktion? Lass es uns mit E versuchen.",
+    ('de', 'story', 'end', 0, 'start'): "Verdammt, selbst nach dem Besiegen dieses Erde-Bosses fühle ich mich immer noch in dieser Spielwelt gefangen...",
+    ('de', 'story', 'end', 1, 'start'): "Es scheint, als wäre ich für immer in dieser Welt gefangen... Dann sollte ich das Beste daraus machen...",
+    ('de', 'story', 'end', 2, 'start'): "Ich habe immer noch alle meine 4 Haustiere, also lass sie uns stark machen und erkunden, wie tief diese Dungeons sind... Bis in die Ewigkeit...",
+    ('de', 'story', 'cheat', 0, 'start'): "Fehler! Fehler! Systemfehler erkannt! Es scheint, als hättest du gecheated und das Spiel kaputt gemacht! Jetzt wird deine ganze Welt gelöscht und alle Speicherdateien.",
 
     # NPC: Mother (Home)
     ('en', 'npc', 'Mother', 0, 'start'): "Welcome home, dear. Have you already picked up the spirit your father has left you? If not go down into the basement",
@@ -203,6 +212,15 @@ Translations = {
     ('en', 'ui', 'fishing_glow', 0, 'start'): "A gentle glow rises from the water!",
     ('de', 'ui', 'fishing_glow', 0, 'start'): "Ein sanftes Leuchten steigt aus dem Wasser auf!",
     
+    # NPC: Major (City Hall - Quest giver)
+    ('en', 'npc', 'Major', 0, 'quest_offer'): "Greetings, brave adventurer! The city needs your help.",
+    ('en', 'npc', 'Major', 0, 'quest_active'): "How goes your hunt? The enemies still roam the dungeons.",
+    ('en', 'npc', 'Major', 0, 'quest_complete'): "Excellent work! You have proven yourself worthy.",
+    
+    ('de', 'npc', 'Major', 0, 'quest_offer'): "Grüße, tapferer Abenteurer! Die Stadt braucht deine Hilfe.",
+    ('de', 'npc', 'Major', 0, 'quest_active'): "Wie läuft deine Jagd? Die Feinde durchstreifen noch die Dungeons.",
+    ('de', 'npc', 'Major', 0, 'quest_complete'): "Hervorragende Arbeit! Du hast dich als würdig erwiesen.",
+    
     # Market/Trading
     ('en', 'ui', 'market_header', 0, 'start'): "MARKET TRADING",
     ('de', 'ui', 'market_header', 0, 'start'): "MARKTHANDEL",
@@ -240,4 +258,15 @@ Translations = {
     ('de', 'ui', 'goodbye', 0, 'start'): "Auf Wiedersehen!",
     ('en', 'ui', 'load_failed', 0, 'start'): "Load failed or save missing. Starting new game...",
     ('de', 'ui', 'load_failed', 0, 'start'): "Laden fehlgeschlagen oder Speicherstand fehlt. Neues Spiel wird gestartet...",
+    
+    # NPC: Major (City Hall) - Quest Giver
+    ('en', 'npc', 'Major', 0, 'quest_offer'): "Welcome, brave warrior! I have military tasks that need completing.",
+    ('en', 'npc', 'Major', 0, 'quest_active'): "You have an active mission. Complete it and return for your reward!",
+    ('en', 'npc', 'Major', 0, 'quest_complete'): "Excellent! You've completed the mission. Here is your reward!",
+    ('en', 'npc', 'Major', 1, 'quest_complete'): "Come back when you're ready for more challenges!",
+    
+    ('de', 'npc', 'Major', 0, 'quest_offer'): "Willkommen, mutiger Krieger! Ich habe militärische Aufgaben, die erledigt werden müssen.",
+    ('de', 'npc', 'Major', 0, 'quest_active'): "Du hast eine aktive Mission. Erledige sie und komme für deine Belohnung zurück!",
+    ('de', 'npc', 'Major', 0, 'quest_complete'): "Ausgezeichnet! Du hast die Mission erfolgreich abgeschlossen. Hier ist deine Belohnung!",
+    ('de', 'npc', 'Major', 1, 'quest_complete'): "Komm zurück, wenn du bereit für weitere Herausforderungen bist!",
 }

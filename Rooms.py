@@ -269,11 +269,13 @@ class MarketRoom(Structure):
 
 
 class CityHallRoom(Structure):
-    """Interior of City Hall. Players meet NPCs and get quests (feature for later)."""
+    """Interior of City Hall. Players meet the Major and get quests."""
     
     def __init__(self, height=10, width=20):
         entry_point = (height // 2, width // 2)
         super().__init__("City Hall Interior", height, width, entry_point=entry_point)
+        # The Major NPC stands at the desk
+        self.major_npc = None
         self._register_connections()
     
     def _build_structure(self, height, width):

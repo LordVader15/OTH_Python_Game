@@ -4,9 +4,6 @@ from Home import UTF8
 
 
 class Player:
-    _pet_inventory = []
-    _item_inventory = []
-
     _ITEM_COLUMNS = 10
     _ITEM_ROWS = 4
     _PET_COLUMNS = 2
@@ -17,13 +14,22 @@ class Player:
     def __init__(self, name, score=0):
         self.name = name
         self.score = score
+        # Initialize instance-specific inventories (not class variables)
+        self._pet_inventory = []
+        self._item_inventory = []
+        # Initialize quest system
+        from Quests import QuestSystem
+        self.quest_system = QuestSystem()
 
     def update_score(self, points):
         self.score += points
 
     def add_pet(self, pet):
-        """Add a pet to the player's pet inventory."""
-        self._pet_inventory.append(pet)
+        """Add a pet to the player's pet inventory (maximum 4 pets)."""
+        if len(self._pet_inventory) < 4:
+            self._pet_inventory.append(pet)
+            return True
+        return False  # Pet inventory is full
     
     def remove_pet(self, index):
         """Remove a pet from the player's pet inventory by index."""
