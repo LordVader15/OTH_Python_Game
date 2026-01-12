@@ -1027,6 +1027,117 @@ def _open_hospital_healing_menu(player, world_state):
         time.sleep(0.05)
 
 
+def _open_library_study_menu(player, world_state):
+    """Library study desk: consume an item with a small study bonus for a chosen pet."""
+    usable_items = [
+        (idx, itm)
+        for idx, itm in enumerate(player._item_inventory)
+        if isinstance(itm, Item) and getattr(itm, "is_usable", True)
+    ]
+    pets = [
+        (idx, pet)
+        for idx, pet in enumerate(player.get_pets())
+        if hasattr(pet, "max_health")
+    ]
+    bonus_fraction = 0.25
+
+    def render(items, pet_list, note=""):
+        _clear_console()
+        print("=" * 70)
+        print("LIBRARY STUDY DESK".center(70))
+        print("=" * 70)
+        print("Study an item with a pet for a +25% knowledge bonus.\n")
+        if note:
+            print(note + "\n")
+        if not items:
+            print("No usable items available.")
+        else:
+            print("Items:")
+            for display_idx, (slot_idx, itm) in enumerate(items, 1):
+                print(f"  {display_idx}. Slot {slot_idx + 1}: {itm}")
+        print()
+        if not pet_list:
+            print("No pets are available to learn.")
+        else:
+            print("Pets:")
+            for display_idx, (_, pet) in enumerate(pet_list, 1):
+                element = getattr(pet, "element", "?")
+                print(
+                    f"  {display_idx}. {pet.name} [{element}] HP {pet.health}/{pet.max_health}"
+                )
+        print("\nPress Enter without typing to leave.")
+
+    def apply_with_bonus(item, pet):
+        base_result = item.apply_to_pet(pet)
+        bonus_line = ""
+        stat = getattr(item, "stat", None)
+        if stat in Item.UPGRADEABLE_STATS:
+            bonus_amount = max(1, math.ceil(item.power * bonus_fraction))
+            if item.item_type == "temporary":
+                if not hasattr(pet, "temporary_buffs"):
+                    pet.temporary_buffs = {}
+                pet.temporary_buffs[stat] = pet.temporary_buffs.get(stat, 0) + bonus_amount
+            current = getattr(pet, stat, 0)
+            new_value = current + bonus_amount
+            setattr(pet, stat, new_value)
+            if stat == "max_health":
+                pet.health = min(pet.health + bonus_amount, pet.max_health)
+            pretty = stat.replace("_", " ")
+            bonus_line = f"Study bonus: +{bonus_amount} {pretty} ({current} → {new_value})"
+        return base_result, bonus_line
+
+    render(usable_items, pets)
+    if not usable_items or not pets:
+        input("\nPress Enter to leave the desk...")
+        return
+
+    while True:
+        choice = input("\nChoose an item number to study (or press Enter to leave): ").strip()
+        if choice == "":
+            return
+        if not choice.isdigit() or not (1 <= int(choice) <= len(usable_items)):
+            render(usable_items, pets, "Invalid item selection. Try again.")
+            continue
+        item_slot, item = usable_items[int(choice) - 1]
+
+        pet_choice = input("Select a pet number to receive the study bonus: ").strip()
+        if not pet_choice.isdigit() or not (1 <= int(pet_choice) <= len(pets)):
+            render(usable_items, pets, "Invalid pet selection. Try again.")
+            continue
+        pet = pets[int(pet_choice) - 1][1]
+
+        result, bonus_line = apply_with_bonus(item, pet)
+        player._item_inventory[item_slot] = "Empty"
+
+        _clear_console()
+        print("=" * 70)
+        print("LIBRARY STUDY RESULT".center(70))
+        print("=" * 70)
+        print(f"\nUsed {item.name} with {pet.name}.")
+        if result:
+            print(result)
+        if bonus_line:
+            print(bonus_line)
+        input("\nPress Enter to continue...")
+
+        usable_items = [
+            (idx, itm)
+            for idx, itm in enumerate(player._item_inventory)
+            if isinstance(itm, Item) and getattr(itm, "is_usable", True)
+        ]
+        pets = [
+            (idx, pet)
+            for idx, pet in enumerate(player.get_pets())
+            if hasattr(pet, "max_health")
+        ]
+        if not usable_items or not pets:
+            _clear_console()
+            print("Nothing else to study right now.")
+            input("\nPress Enter to return to the city...")
+            return
+        render(usable_items, pets)
+
+
 def _select_battle_pet(player, current_pet, world_state):
     """Allow player to select which pet to use before battle. Returns selected pet."""
     import msvcrt
@@ -1211,6 +1322,20 @@ def _key_listener(world_state, areas, player_pos, running_flag, player, inventor
                         if abs(y - cross_row) <= 1 and abs(x - cross_col) <= 1:
                             world_state["in_menu"] = True
                             _open_hospital_healing_menu(player, world_state)
+                            world_state["in_menu"] = False
+                            redraw_flag[0] = True
+                            time.sleep(0.02)
+                            continue
+
+                # Check if in library - open study desk menu when near the desk
+                if world_state.get("name") == "library":
+                    from Rooms import LibraryRoom
+                    if isinstance(structure, LibraryRoom):
+                        desk_row, desk_col = getattr(structure, "study_station", (None, None))
+                        y, x = player_pos[0], player_pos[1]
+                        if desk_row is not None and abs(y - desk_row) <= 1 and abs(x - desk_col) <= 1:
+                            world_state["in_menu"] = True
+                            _open_library_study_menu(player, world_state)
                             world_state["in_menu"] = False
                             redraw_flag[0] = True
                             time.sleep(0.02)

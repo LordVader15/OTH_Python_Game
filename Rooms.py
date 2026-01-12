@@ -201,6 +201,13 @@ class LibraryRoom(Structure):
                 if col % 3 == 0:
                     structure[row][col] = "#"
         
+        # Reading desk players can study at
+        desk_row = max(label_row + 2, height // 2)
+        desk_col = width // 2
+        self.study_station = (desk_row, desk_col)
+        if 1 < desk_row < height - 1 and 1 < desk_col < width - 1:
+            structure[desk_row][desk_col] = "B"
+        
         # Create exit door at bottom center (make it walkable)
         exit_col = width // 2
         structure[height - 1][exit_col] = " "

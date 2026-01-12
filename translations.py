@@ -68,7 +68,7 @@ Translations = {
     ('en', 'npc', 'Mother', 1, 'start'): "If you go out, stay safe and take items.",
     ('en', 'npc', 'Mother', 2, 'start'): "Hospitals heal for free; don’t be shy to visit.",
     ('en', 'npc', 'Mother', 0, 'in_progress'): "Go look down in the basement if you haven't yet. Get your spirit and put it in the pet slot.",
-    ('en', 'npc', 'Mother', 0, 'complete'): "Now that you have your spirit, maybe go into the City into the dungeon or you can go look into the firestation.",
+    ('en', 'npc', 'Mother', 0, 'complete'): "Now that you have your spirit, maybe go into the City into the dungeon or you can go look into the firestation or go fishing in the harbor.",
     ('en', 'npc', 'Mother', 1, 'complete'): "There you should find Sam who can help you further.",
 
     ('de', 'npc', 'Mother', 0, 'start'): "Willkommen zu Hause, Liebling. Hast du den Geist, den dein Vater dir hinterlassen hat, schon abgeholt? Wenn nicht, schau mal im Keller nach",
