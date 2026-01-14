@@ -50,7 +50,7 @@ python -3.14 spiel.py
 - **`translations.py`** - Bilingual support (English/German)
 
 ### Troubleshooting
-
+If the character disapears just try moving sometimes only then he gets shown.
 If you encounter unusual behavior, try restarting the game. Most transient issues resolve with a fresh start.
 
 ---
