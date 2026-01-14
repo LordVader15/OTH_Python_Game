@@ -587,6 +587,66 @@ def _try_fishing_event(structure, player, world_state, player_pos):
     return True
 
 
+def select_pet_for_item(player):
+    """Allow player to select which pet to use an item on.
+    
+    Returns the selected pet or None if user cancels.
+    """
+    import msvcrt
+    from PetSpirit import PetSpirit
+    
+    pets = [p for p in player.get_pets() if isinstance(p, PetSpirit)]
+    if not pets:
+        return None
+    
+    if len(pets) == 1:
+        return pets[0]
+    
+    cursor = 0
+    
+    def draw_menu():
+        clear_console()
+        print("=" * 60)
+        print("SELECT PET".center(60))
+        print("=" * 60)
+        print("Which pet will use this item?")
+        print()
+        
+        for idx, pet in enumerate(pets):
+            marker = "▶" if idx == cursor else " "
+            status = f"{pet.health}/{pet.max_health} HP"
+            print(f"{marker} {idx + 1}. {pet.name} [{pet.element}] - {status}")
+        
+        print()
+        print("=" * 60)
+        print("↑↓/WS: Navigate | Enter: Select | Esc: Cancel")
+        print("=" * 60)
+    
+    draw_menu()
+    
+    while True:
+        if msvcrt.kbhit():
+            ch = msvcrt.getwch()
+            if ch in ('\x00', '\xe0'):
+                code = msvcrt.getwch()
+                if code == 'H':  # Up arrow
+                    cursor = max(0, cursor - 1)
+                    draw_menu()
+                elif code == 'P':  # Down arrow
+                    cursor = min(len(pets) - 1, cursor + 1)
+                    draw_menu()
+            elif ch.lower() in ('w', 's'):
+                if ch.lower() == 'w':
+                    cursor = max(0, cursor - 1)
+                else:
+                    cursor = min(len(pets) - 1, cursor + 1)
+                draw_menu()
+            elif ch == '\r':  # Enter
+                return pets[cursor]
+            elif ch == '\x1b':  # ESC
+                return None
+        time.sleep(0.05)
+
 
 def _open_hospital_healing_menu(player, world_state):
     """Hospital healing menu - select a pet to heal for free."""
@@ -671,138 +731,116 @@ def _open_hospital_healing_menu(player, world_state):
 
 
 def _open_library_study_menu(player, world_state):
-    """Library study desk: consume an item with a small study bonus for a chosen pet - cursor-based."""
+    """Library study desk: select an item, then a pet to apply it with a +25% study bonus."""
     import msvcrt
     
+    # Get usable items
     usable_items = [
         (idx, itm)
         for idx, itm in enumerate(player._item_inventory)
         if isinstance(itm, Item) and getattr(itm, "is_usable", True)
     ]
-    pets = [
-        (idx, pet)
-        for idx, pet in enumerate(player.get_pets())
-        if hasattr(pet, "max_health")
-    ]
     
-    if not usable_items or not pets:
+    if not usable_items:
         clear_console()
         print("=" * 70)
         print("LIBRARY STUDY DESK".center(70))
         print("=" * 70)
-        print("\nNothing to study. Need both items and pets.")
+        print("\nNo items to study.")
         input("\nPress Enter to leave...")
         return
     
-    bonus_fraction = 0.25
+    # First stage: select an item
     item_cursor = 0
-    pet_cursor = 0
-    selection_stage = "item"  # "item" or "pet"
     
-    def render():
+    def draw_item_menu():
         clear_console()
         print("=" * 70)
         print("LIBRARY STUDY DESK".center(70))
         print("=" * 70)
-        print("Study an item with a pet for a +25% knowledge bonus.\n")
+        print("Select an item to study (+25% knowledge bonus):\n")
         
-        print("Items (↑↓ to navigate):")
         for i, (slot_idx, itm) in enumerate(usable_items):
-            prefix = "▶ " if selection_stage == "item" and i == item_cursor else "  "
-            print(f"{prefix}{i + 1}. Slot {slot_idx + 1}: {itm}")
+            marker = "▶" if i == item_cursor else " "
+            print(f"{marker} {i + 1}. {itm}")
+            if i == item_cursor:
+                print(f"     {itm.description}")
         
-        print("\nPets (↑↓ to navigate):")
-        for i, (_, pet) in enumerate(pets):
-            prefix = "▶ " if selection_stage == "pet" and i == pet_cursor else "  "
-            element = getattr(pet, "element", "?")
-            print(f"{prefix}{i + 1}. {pet.name} [{element}] HP {pet.health}/{pet.max_health}")
-        
-        print("\nControls: ↑↓/WA: Navigate | Tab: Switch | Enter: Select | Esc: Exit")
+        print()
+        print("=" * 70)
+        print("↑↓/WS: Navigate | Enter: Select Item | Esc: Exit")
+        print("=" * 70)
     
-    def apply_with_bonus(item, pet):
-        base_result = item.apply_to_pet(pet)
-        bonus_line = ""
-        stat = getattr(item, "stat", None)
-        if stat in Item.UPGRADEABLE_STATS:
-            bonus_amount = max(1, math.ceil(item.power * bonus_fraction))
-            if item.item_type == "temporary":
-                if not hasattr(pet, "temporary_buffs"):
-                    pet.temporary_buffs = {}
-                pet.temporary_buffs[stat] = pet.temporary_buffs.get(stat, 0) + bonus_amount
-            current = getattr(pet, stat, 0)
-            new_value = current + bonus_amount
-            setattr(pet, stat, new_value)
-            if stat == "max_health":
-                pet.health = min(pet.health + bonus_amount, pet.max_health)
-            pretty = stat.replace("_", " ")
-            bonus_line = f"Study bonus: +{bonus_amount} {pretty} ({current} → {new_value})"
-        return base_result, bonus_line
+    draw_item_menu()
     
-    render()
-    
+    # Select item
     while True:
-        key = msvcrt.getwch()
-        
-        if key == '\x1b':  # Escape
-            return
-        elif key == '\r':  # Enter - confirm selection
-            item_slot, item = usable_items[item_cursor]
-            pet = pets[pet_cursor][1]
+        if msvcrt.kbhit():
+            ch = msvcrt.getwch()
             
-            result, bonus_line = apply_with_bonus(item, pet)
-            player._item_inventory[item_slot] = "Empty"
-            
-            clear_console()
-            print("=" * 70)
-            print("LIBRARY STUDY RESULT".center(70))
-            print("=" * 70)
-            print(f"\nUsed {item.name} with {pet.name}.")
-            if result:
-                print(result)
-            if bonus_line:
-                print(bonus_line)
-            input("\nPress Enter to continue...")
-            
-            # Refresh lists
-            usable_items = [
-                (idx, itm)
-                for idx, itm in enumerate(player._item_inventory)
-                if isinstance(itm, Item) and getattr(itm, "is_usable", True)
-            ]
-            pets = [
-                (idx, pet)
-                for idx, pet in enumerate(player.get_pets())
-                if hasattr(pet, "max_health")
-            ]
-            
-            if not usable_items or not pets:
-                clear_console()
-                print("Nothing else to study right now.")
-                input("\nPress Enter to return to the city...")
+            if ch == '\x1b':  # Escape
                 return
-            
-            item_cursor = min(item_cursor, len(usable_items) - 1)
-            pet_cursor = min(pet_cursor, len(pets) - 1)
-            render()
-        elif key.lower() == 'w' or key == '\x00':  # W or up arrow
-            if key == '\x00':
-                msvcrt.getwch()  # consume arrow key suffix
-            if selection_stage == "item":
-                item_cursor = (item_cursor - 1) % len(usable_items)
-            else:
-                pet_cursor = (pet_cursor - 1) % len(pets)
-            render()
-        elif key.lower() == 'a' or key == 's':  # A or down arrow
-            if key == 's':
-                msvcrt.getwch()  # consume arrow key suffix
-            if selection_stage == "item":
-                item_cursor = (item_cursor + 1) % len(usable_items)
-            else:
-                pet_cursor = (pet_cursor + 1) % len(pets)
-            render()
-        elif key == '\t':  # Tab - switch between item and pet selection
-            selection_stage = "pet" if selection_stage == "item" else "item"
-            render()
+            elif ch in ('\x00', '\xe0'):  # Arrow keys
+                code = msvcrt.getwch()
+                if code == 'H':  # Up
+                    item_cursor = max(0, item_cursor - 1)
+                    draw_item_menu()
+                elif code == 'P':  # Down
+                    item_cursor = min(len(usable_items) - 1, item_cursor + 1)
+                    draw_item_menu()
+            elif ch.lower() in ('w', 's'):
+                if ch.lower() == 'w':
+                    item_cursor = max(0, item_cursor - 1)
+                else:
+                    item_cursor = min(len(usable_items) - 1, item_cursor + 1)
+                draw_item_menu()
+            elif ch == '\r':  # Enter - confirm item selection
+                break
+        time.sleep(0.05)
+    
+    # Item selected - now select a pet using the helper function
+    item_slot, selected_item = usable_items[item_cursor]
+    selected_pet = select_pet_for_item(player)
+    
+    if not selected_pet:
+        # User cancelled pet selection
+        return
+    
+    # Apply item with bonus
+    bonus_fraction = 0.25
+    base_result = selected_item.apply_to_pet(selected_pet)
+    bonus_line = ""
+    stat = getattr(selected_item, "stat", None)
+    
+    if stat in Item.UPGRADEABLE_STATS:
+        bonus_amount = max(1, math.ceil(selected_item.power * bonus_fraction))
+        if selected_item.item_type == "temporary":
+            if not hasattr(selected_pet, "temporary_buffs"):
+                selected_pet.temporary_buffs = {}
+            selected_pet.temporary_buffs[stat] = selected_pet.temporary_buffs.get(stat, 0) + bonus_amount
+        current = getattr(selected_pet, stat, 0)
+        new_value = current + bonus_amount
+        setattr(selected_pet, stat, new_value)
+        if stat == "max_health":
+            selected_pet.health = min(selected_pet.health + bonus_amount, selected_pet.max_health)
+        pretty = stat.replace("_", " ")
+        bonus_line = f"Study bonus: +{bonus_amount} {pretty} ({current} → {new_value})"
+    
+    # Remove item from inventory
+    player._item_inventory[item_slot] = "Empty"
+    
+    # Show result
+    clear_console()
+    print("=" * 70)
+    print("LIBRARY STUDY RESULT".center(70))
+    print("=" * 70)
+    print(f"\nStudied {selected_item.name} with {selected_pet.name}.")
+    if base_result:
+        print(base_result)
+    if bonus_line:
+        print(bonus_line)
+    print("\n" + "=" * 70)
+    input("Press Enter to continue...")
 
 
 def _select_battle_pet(player, current_pet, world_state):
@@ -2063,10 +2101,11 @@ def _open_inventory_screen(player: Player, inventory_flag, redraw_flag):
                             msvcrt.getwch()
                             draw_inventory_with_cursor(selected_idx)
                         else:
-                            active_pet = player.get_first_living_pet()
-                            if active_pet:
+                            # Let player select which pet to use item on
+                            selected_pet = select_pet_for_item(player)
+                            if selected_pet:
                                 # Use the item
-                                result = item.apply_to_pet(active_pet)
+                                result = item.apply_to_pet(selected_pet)
                                 # Remove the item from inventory
                                 player._item_inventory[selected_idx] = "Empty"
                                 
@@ -2075,6 +2114,7 @@ def _open_inventory_screen(player: Player, inventory_flag, redraw_flag):
                                 print("=" * 60)
                                 print(f"ITEM USED: {item.name}")
                                 print("=" * 60)
+                                print(f"\nApplied to: {selected_pet.name}")
                                 print(f"\n{result}\n")
                                 print("=" * 60)
                                 print("\nPress any key to continue...")
@@ -2082,15 +2122,12 @@ def _open_inventory_screen(player: Player, inventory_flag, redraw_flag):
                                     time.sleep(0.02)
                                 msvcrt.getwch()
                                 draw_inventory_with_cursor(selected_idx)
+                            else:
+                                draw_inventory_with_cursor(selected_idx)
                         
                     elif item != "Empty":
                         clear_console()
                         print(f"Cannot use: {item}")
-                        time.sleep(1.0)
-                        draw_inventory_with_cursor(selected_idx)
-                    else:
-                        clear_console()
-                        print(get_text('ui', 'need_living_pet'))
                         time.sleep(1.0)
                         draw_inventory_with_cursor(selected_idx)
         time.sleep(0.02)
