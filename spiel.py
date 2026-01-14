@@ -24,7 +24,7 @@ from battle_system import (
 from ui_helpers import (
     clear_console, format_pet_status, format_pet_details, render_cards,
     animate_action, move_cursor, hide_cursor, show_cursor, render_char,
-    print_full, update_changes, redraw_npcs
+    print_full, update_changes, redraw_npcs, calculate_card_info, format_damage_preview
 )
 
 from inventory_system import (
@@ -301,7 +301,7 @@ def _handle_post_move_event(world_state, areas, player, player_pos, prev_pos, re
     active_pet = _select_battle_pet(player, active_pet, world_state)
     world_state["in_menu"] = False
 
-    _set_battle_mode(world_state, True)
+    set_battle_mode(world_state, True)
     player_allies = [pet for pet in player.get_pets() if pet is not active_pet]
     battle_won = _run_battle(active_pet, enemy, world_state=world_state, player_allies=player_allies)
     if battle_won:
@@ -548,7 +548,7 @@ def _handle_post_move_event(world_state, areas, player, player_pos, prev_pos, re
                 player_pos[0], player_pos[1] = prev_pos
                 structure._structure[player_pos[0]][player_pos[1]] = PLAYER_CHAR
             redraw_flag[0] = True
-    _set_battle_mode(world_state, False)
+    set_battle_mode(world_state, False)
 
 
 def _try_fishing_event(structure, player, world_state, player_pos):
@@ -1872,16 +1872,16 @@ def find_spawn_cell(structure, preferred):
                 return i, j
     return 1, 1
 
-def _move_cursor(row: int, col: int):
+def move_cursor(row: int, col: int):
     # ANSI escape sequence to move cursor (1-based)
     sys.stdout.write(f"\x1b[{row};{col}H")
 
 
-def _hide_cursor():
+def hide_cursor():
     sys.stdout.write('\x1b[?25l')
 
 
-def _show_cursor():
+def show_cursor():
     sys.stdout.write('\x1b[?25h')
 
 
@@ -2100,7 +2100,7 @@ def _open_inventory_screen(player: Player, inventory_flag, redraw_flag):
     redraw_flag[0] = True
 
 
-def _inventory_move(area: str, cursor_idx: int, direction: str, sizes: dict[str, tuple[int, int]]):
+def inventory_move(area: str, cursor_idx: int, direction: str, sizes: dict[str, tuple[int, int]]):
     """Helper to move inventory cursor across chest/items/pets grids.
 
     sizes maps area name to (rows, cols).
@@ -2336,7 +2336,7 @@ def _open_inventory_with_extra(player: Player, inventory_flag, redraw_flag, stru
                     'pets': (PET_ROWS, PET_COLS),
                 }
                 dmap = {'H': 'up', 'P': 'down', 'K': 'left', 'M': 'right'}
-                area, cursor_idx = _inventory_move(area, cursor_idx, dmap[code], sizes)
+                area, cursor_idx = inventory_move(area, cursor_idx, dmap[code], sizes)
             else:
                 # normal keys
                 if ch.lower() in ('w', 'a', 's', 'd'):
@@ -2346,7 +2346,7 @@ def _open_inventory_with_extra(player: Player, inventory_flag, redraw_flag, stru
                         'pets': (PET_ROWS, PET_COLS),
                     }
                     dmap = {'w': 'up', 's': 'down', 'a': 'left', 'd': 'right'}
-                    area, cursor_idx = _inventory_move(area, cursor_idx, dmap[ch.lower()], sizes)
+                    area, cursor_idx = inventory_move(area, cursor_idx, dmap[ch.lower()], sizes)
                 elif ch == '\r':
                     # Enter: select or swap
                     if selected is None:
@@ -2431,7 +2431,7 @@ def print_full(structure):
     sys.stdout.write('\x1b[H')
     sys.stdout.write(f"{structure.name}\n")
     for row in structure._structure:
-        rendered = ''.join(_render_char(ch) for ch in row)
+        rendered = ''.join(render_char(ch) for ch in row)
         sys.stdout.write(rendered + '\n')
     sys.stdout.flush()
 
@@ -2442,12 +2442,12 @@ def update_changes(structure, prev_structure):
     for i, (prev_row, new_row) in enumerate(zip(prev_structure, structure._structure)):
         for j, (pc, nc) in enumerate(zip(prev_row, new_row)):
             if pc != nc:
-                _move_cursor(i + 1 + row_offset, j + 1)
-                sys.stdout.write(_render_char(nc))
+                move_cursor(i + 1 + row_offset, j + 1)
+                sys.stdout.write(render_char(nc))
     sys.stdout.flush()
     
 
-def _render_char(char):
+def render_char(char):
     # Only color enemies in dungeon; neutral 'E' in city for signage
     if char == 'E':
         try:
@@ -2460,12 +2460,12 @@ def _render_char(char):
 # Referenz (".\.specstory\history\2025-11-18_16-56Z-key-press-detection-for-player-movement-in-game.md")
 
 
-def _redraw_npcs(structure, npcs):
+def redraw_npcs(structure, npcs):
     """Force redraw of NPC cells to show blink without full screen refresh."""
     row_offset = 1  # account for header line
     for npc in npcs:
         try:
-            _move_cursor(npc.row + 1 + row_offset, npc.col + 1)
+            move_cursor(npc.row + 1 + row_offset, npc.col + 1)
             glyph = getattr(npc, 'glyph', 'N')
             if 'NPC_BLINK_ON' in globals() and NPC_BLINK_ON:
                 sys.stdout.write(f"\x1b[5m{glyph}\x1b[0m")
@@ -2999,7 +2999,7 @@ if __name__ == "__main__":
     
 
 
-    _hide_cursor()
+    hide_cursor()
     active_map = world_state["structure"]
     print_full(active_map)
     current_structure = [row.copy() for row in active_map._structure]
@@ -3011,7 +3011,7 @@ if __name__ == "__main__":
                 if time.time() - last_blink_toggle >= blink_interval:
                     NPC_BLINK_ON = not NPC_BLINK_ON
                     last_blink_toggle = time.time()
-                    _redraw_npcs(world_state["structure"], world_state.get("active_npcs", []))
+                    redraw_npcs(world_state["structure"], world_state.get("active_npcs", []))
             if inventory_open[0]:
                 time.sleep(0.05)
                 continue
@@ -3051,7 +3051,7 @@ if __name__ == "__main__":
                                 active_pet = _select_battle_pet(player, active_pet, world_state)
                                 world_state["in_menu"] = False
                                 
-                                _set_battle_mode(world_state, True)
+                                set_battle_mode(world_state, True)
                                 player_allies = [pet for pet in player.get_pets() if pet is not active_pet]
                                 battle_won = _run_battle(active_pet, enemy, world_state=world_state, player_allies=player_allies)
                                 if battle_won:
@@ -3118,11 +3118,11 @@ if __name__ == "__main__":
                                         print("Choose another pet to continue fighting...")
                                         time.sleep(1.5)
                                         needs_redraw[0] = True
-                                _set_battle_mode(world_state, False)
+                                set_battle_mode(world_state, False)
                         needs_redraw[0] = True
 
             if needs_redraw[0]:
-                _hide_cursor()
+                hide_cursor()
                 with render_lock:
                     # Refresh active_map in case a transition occurred mid-loop
                     active_map = world_state["structure"]
@@ -3139,7 +3139,7 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         running[0] = False
     finally:
-        _show_cursor()
+        show_cursor()
         try:
             listener.join(timeout=0.25)
         except Exception:
