@@ -14,6 +14,36 @@ from Rooms import FireStationRoom, HospitalRoom, LibraryRoom, MarketRoom, CityHa
 from Player import Player
 from Items import Item, generate_random_item, clear_temporary_buffs, _get_base_power_for_stat, _generate_permanent_item_name
 
+# Helper module imports
+from battle_system import (
+    create_water_pet, ensure_cooldowns, ensure_shield_regen,
+    reset_shield_regen, tick_shield_regen, get_cooldown, set_cooldown,
+    tick_cooldowns, evaluate_card_choice, choose_enemy_card, apply_card_effect
+)
+
+from ui_helpers import (
+    clear_console, format_pet_status, format_pet_details, render_cards,
+    animate_action, move_cursor, hide_cursor, show_cursor, render_char,
+    print_full, update_changes, redraw_npcs
+)
+
+from inventory_system import (
+    add_item_to_inventory, offer_item_swap, get_item_display_name, inventory_move
+)
+
+from map_system import (
+    nearest_walkable, find_path_step, compute_city_waypoints, compute_home_waypoints,
+    place_npcs_on_map, move_npcs, find_spawn_cell, resolve_transition
+)
+
+from npc_system import (
+    get_dialogue_line, update_npc_quest, open_quest_dialogue, open_npc_dialogue
+)
+
+from save_load_system import (
+    load_game, save_game, prompt_start_menu, prompt_exit_menu, prompt_language_menu
+)
+
 
 COLOR_RESET = "\x1b[0m"
 COLOR_MAP = {
@@ -25,280 +55,80 @@ COLOR_MAP = {
     'M': 'M',  # Mother NPC marker
 }
 
-def _set_battle_mode(world_state, enabled):
+def set_battle_mode(world_state, enabled):
     world_state["in_battle"] = enabled
 
 
-def _clear_console():
-    os.system('cls' if os.name == 'nt' else 'clear')
-
-
-def _add_item_to_inventory(player, item):
-    """Add an item to the first available empty slot in the player's inventory."""
-    # First, compact inventory by removing "Empty" strings
-    player._item_inventory = [i for i in player._item_inventory if isinstance(i, Item)]
-    # Then append the new item
-    player._item_inventory.append(item)
-    return True
-
-
-def _format_pet_status(pet):
-    return (
-        f"{pet.name} HP {pet.health}/{pet.max_health} | SH {pet.shield}/{pet.max_shield} "
-        f"| DEF {getattr(pet, 'defense_power', 0)}% | Lv {pet.level}"
-    )
-
-
-def _format_pet_details(pet):
-    """Return a multi-line detail string for a pet."""
-    lines = []
-    lines.append("=" * 60)
-    lines.append(f"Name   : {pet.name}")
-    lines.append(f"Element: {pet.element}")
-    lines.append(f"Level  : {pet.level}")
-    lines.append(f"Health : {pet.health}/{pet.max_health}")
-    lines.append(f"Shield : {pet.shield}/{pet.max_shield}")
-    lines.append(f"Attack : {pet.attack_damage}")
-    lines.append(f"Defense: {pet.defense_power}%")
-    lines.append("=" * 60)
-    lines.append("Cards:")
-    for card in pet.get_available_cards():
-        effect_note = f" ({card.effect})" if getattr(card, "effect", None) else ""
-        lines.append(f"  - {card.name} [{card.card_type}{effect_note}] PWR:{card.power} :: {card.description}")
-    if not pet.get_available_cards():
-        lines.append("  (No cards equipped)")
-    lines.append("=" * 60)
-    return "\n".join(lines)
-
-
-def _render_cards(pet):
-    cards = pet.get_available_cards()
-    if not cards:
-        return []
-    if not hasattr(pet, "cooldowns"):
-        pet.cooldowns = {}
-    width = max(len(card.name) for card in cards) + 20
-    lines = []
-    border = "┌" + "─" * width + "┐"
-    lines.append(border)
-    grey = "\x1b[90m"
-    reset = "\x1b[0m"
-    for idx, card in enumerate(cards, 1):
-        cd = pet.cooldowns.get(card.name, 0)
-        cd_text = f" (CD:{cd})" if cd > 0 else ""
-        title = f"{idx}. {card.name} [{card.card_type}]{cd_text}"
-        title_disp = f"{grey}{title}{reset}" if cd > 0 else title
-        # Calculate actual damage/effect for display
-        effect = getattr(card, "effect", None)
-        if card.card_type == "attack":
-            actual_power = pet.attack_damage
-            power_str = f"DMG:{actual_power}"
-        elif card.card_type == "special":
-            if effect == "team_heal":
-                power_str = f"HEAL:{card.power} (team)"
-            else:
-                actual_power = card.power
-                power_str = f"TRUE_DMG:{actual_power}"
-        elif card.card_type == "defense":
-            if effect == "defense_shield":
-                bonus_def = max(3, card.power // 3)
-                power_str = f"SHIELD:+{card.power} DEF:+{bonus_def}%"
-            else:
-                actual_power = card.power
-                power_str = f"SHIELD:+{actual_power}"
-        elif card.card_type == "heal":
-            if effect == "cleanse":
-                power_str = "Cleanse"
-            else:
-                power_str = f"HEAL:+{card.power}"
-        else:
-            power_str = f"P{card.power}"
-        content = f"{title_disp} {power_str}"
-        lines.append("│" + content.ljust(width) + "│")
-        lines.append("│" + card.description[:width].ljust(width) + "│")
-        if idx != len(cards):
-            lines.append("├" + "─" * width + "┤")
-    lines.append("└" + "─" * width + "┘")
-    return lines
-
-
-def _create_water_pet():
-    """Factory for the harbor water pet with its bespoke card kit."""
+def create_starter_fire_pet():
+    """Create the starter Fire pet for the player."""
     from PetSpirit import PetSpirit, Card
-
-    pet = PetSpirit("Droplet", "Water", level=1, health=110, ad=8, shield=15, defense_power=8)
-    pet.add_card("attack", Card("Tide Jab", "attack", 0, "A quick splash that uses the pet's ATK."))
-    pet.add_card(
-        "defense",
-        Card(
-            "Water Shielding",
-            "defense",
-            16,
-            "Wraps the pet in water, adding shield and a defense boost.",
-            effect="defense_shield",
-        ),
-    )
-    pet.add_card(
-        "heal",
-        Card(
-            "Water Cleanse",
-            "heal",
-            10,
-            "Cleanses negative effects and restores a bit of health.",
-            effect="cleanse",
-        ),
-    )
-    pet.add_card(
-        "special",
-        Card(
-            "Water Healing",
-            "special",
-            24,
-            "Heals itself greatly and nearby pets. Cooldown 3 turns.",
-            effect="team_heal",
-        ),
-    )
-    return pet
+    
+    pet = PetSpirit("Embark", "Fire", level=1, health=100, ad=10, shield=10, defense_power=5)
 
 
-def _animate_action(text, delay=0.02):
-    bar = "[" + " " * 20 + "]"
-    sys.stdout.write(text + "\n")
-    sys.stdout.flush()
-    sys.stdout.write(bar + "\r")
-    sys.stdout.flush()
-    for i in range(1, 21):
-        filled = "#" * i + " " * (20 - i)
-        sys.stdout.write("[" + filled + "]\r")
-        sys.stdout.flush()
-        time.sleep(delay)
-    sys.stdout.write("\n")
-    sys.stdout.flush()
-
-
-def _ensure_cooldowns(pet):
-    if not hasattr(pet, "cooldowns"):
-        pet.cooldowns = {}
-
-
-def _ensure_shield_regen(pet):
-    if not hasattr(pet, "_shield_regen_counter"):
-        pet._shield_regen_counter = 0
-
-
-def _reset_shield_regen(pet):
-    _ensure_shield_regen(pet)
-    pet._shield_regen_counter = 0
-
-
-def _tick_shield_regen(pet):
-    _ensure_shield_regen(pet)
-    if pet.max_shield <= 0:
-        pet._shield_regen_counter = 0
-        return
-    if pet.shield >= pet.max_shield:
-        pet._shield_regen_counter = 0
-        return
-    pet._shield_regen_counter += 1
-    if pet._shield_regen_counter >= 2:
-        pet.shield = pet.max_shield
-        pet._shield_regen_counter = 0
-
-
-def _get_cooldown(pet, card):
-    if not card:
-        return 0
-    _ensure_cooldowns(pet)
-    return pet.cooldowns.get(card.name, 0)
-
-
-def _set_cooldown(pet, card, turns):
-    if not card:
-        return
-    _ensure_cooldowns(pet)
-    pet.cooldowns[card.name] = max(0, int(turns))
-
-
-def _tick_cooldowns(pet):
-    _ensure_cooldowns(pet)
-    for k, v in list(pet.cooldowns.items()):
-        if v > 0:
-            pet.cooldowns[k] = v - 1
-
-
-def _prompt_player_card(pet, enemy_pet=None):
-    """Interactive card selection with damage preview for hovered card.
-
-    Arrow keys or WASD to navigate, Enter to select.
-    """
+def prompt_player_card(pet, enemy_pet=None):
+    """Interactive card selection with damage preview for hovered card."""
     import msvcrt
+    from battle_system import get_cooldown
 
-    def _predict_enemy_after(attacker, defender, card):
+    def predict_enemy_after(attacker, defender, card):
+        """Predict remaining enemy health after card attack."""
         if not defender or not card:
             return None
         if card.card_type == "attack":
-            base = attacker.attack_damage
+            base = attacker.attack_damage + max(0, attacker.level // 2)
             defense_pct = max(0, min(100, getattr(defender, "defense_power", 0)))
             reduced = base * (1 - defense_pct / 100)
             reduced_int = max(0, math.floor(reduced))
         elif card.card_type == "special":
-            base = card.power
+            base = (card.power if card else 0) + max(0, attacker.attack_damage // 4)
             reduced_int = max(0, math.floor(base))
         else:
             return None
-        if card.card_type == "special":
-            # true damage ignores shield
-            blocked = 0
-            net = reduced_int
-        else:
-            blocked = min(defender.shield, reduced_int)
-            net = max(0, reduced_int - blocked)
+        blocked = 0 if card.card_type == "special" else min(defender.shield, reduced_int)
+        net = reduced_int if card.card_type == "special" else max(0, reduced_int - blocked)
         remain = max(0, defender.health - net)
         return remain, net, blocked
+
+    def print_card_entry(idx, card, cursor, pet, enemy_pet):
+        """Print a single card entry with info."""
+        marker = "▶" if idx - 1 == cursor else " "
+        cd = get_cooldown(pet, card)
+        cd_text = f" (CD:{cd})" if cd > 0 else ""
+        title = f"{marker} {idx}. {card.name} [{card.card_type}]{cd_text}"
+        if cd > 0:
+            title = "\x1b[90m" + title + "\x1b[0m"
+        print(title)
+        
+        for line in calculate_card_info(pet, card):
+            print(line)
+        
+        if idx - 1 == cursor and enemy_pet and card.card_type in ("attack", "special"):
+            remain, dmg, blocked = predict_enemy_after(pet, enemy_pet, card)
+            preview = format_damage_preview(pet, enemy_pet, card, remain, dmg, blocked)
+            if preview:
+                print("    " + preview)
+        if idx - 1 == cursor and cd > 0:
+            print("    " + get_text('battle', 'on_cooldown').format(cd))
+
+    def draw_card_menu(cursor, cards):
+        """Draw the card selection menu."""
+        clear_console()
+        print(get_text('battle', 'select_card'))
+        print("=" * 50)
+        print(format_pet_status(pet))
+        if enemy_pet:
+            print(format_pet_status(enemy_pet))
+        print()
+        for idx, card in enumerate(cards, 1):
+            print_card_entry(idx, card, cursor, pet, enemy_pet)
 
     cards = pet.get_available_cards()
     if not cards:
         return None
 
     cursor = 0
-
-    def draw_card_menu():
-        _clear_console()
-        print(get_text('battle', 'select_card'))
-        print("=" * 50)
-        print(_format_pet_status(pet))
-        if enemy_pet:
-            print(_format_pet_status(enemy_pet))
-        print()
-
-        for idx, card in enumerate(cards, 1):
-            marker = "▶" if idx - 1 == cursor else " "
-            cd = _get_cooldown(pet, card)
-            cd_text = f" (CD:{cd})" if cd > 0 else ""
-            title = f"{marker} {idx}. {card.name} [{card.card_type}]{cd_text}"
-            if cd > 0:
-                title = "\x1b[90m" + title + "\x1b[0m"
-            print(title)
-            if card.card_type == "attack":
-                print(f"    DMG: {pet.attack_damage}")
-            elif card.card_type == "special":
-                print(f"    TRUE_DMG: {card.power}")
-            elif card.card_type == "defense":
-                print(f"    SHIELD: +{max(pet.defense_power, card.power)}")
-            elif card.card_type == "heal":
-                print(f"    {get_text('battle', 'heal')}: +{card.power}")
-            print(f"    {card.description}")
-
-            if idx - 1 == cursor and enemy_pet and card.card_type in ("attack", "special"):
-                remain, dmg, blocked = _predict_enemy_after(pet, enemy_pet, card)
-                if card.card_type == "special":
-                    print("    " + get_text('battle', 'after_use_true').format(remain, enemy_pet.max_health, dmg))
-                else:
-                    print("    " + get_text('battle', 'after_use_normal').format(remain, enemy_pet.max_health, dmg, blocked))
-            if idx - 1 == cursor and cd > 0:
-                print("    " + get_text('battle', 'on_cooldown').format(cd))
-
-    draw_card_menu()
+    draw_card_menu(cursor, cards)
 
     while True:
         if msvcrt.kbhit():
@@ -307,28 +137,27 @@ def _prompt_player_card(pet, enemy_pet=None):
                 code = msvcrt.getwch()
                 if code == 'H':
                     cursor = max(0, cursor - 1)
-                    draw_card_menu()
+                    draw_card_menu(cursor, cards)
                 elif code == 'P':
                     cursor = min(len(cards) - 1, cursor + 1)
-                    draw_card_menu()
-            elif ch.lower() in ('w', 'a', 's', 'd'):
+                    draw_card_menu(cursor, cards)
+            elif ch.lower() in ('w', 's', 'a', 'd'):
+                old_cursor = cursor
                 if ch.lower() == 'w':
                     cursor = max(0, cursor - 1)
-                    draw_card_menu()
                 elif ch.lower() == 's':
                     cursor = min(len(cards) - 1, cursor + 1)
-                    draw_card_menu()
                 elif ch.lower() == 'a':
                     cursor = 0
-                    draw_card_menu()
                 elif ch.lower() == 'd':
                     cursor = len(cards) - 1
-                    draw_card_menu()
+                if cursor != old_cursor:
+                    draw_card_menu(cursor, cards)
             elif ch == '\r':
                 chosen = cards[cursor]
-                cd = _get_cooldown(pet, chosen)
+                cd = get_cooldown(pet, chosen)
                 if chosen.card_type == "special" and cd > 0:
-                    _clear_console()
+                    clear_console()
                     print("=" * 60)
                     print(get_text('battle', 'card_on_cooldown').format(chosen.name, cd))
                     print("=" * 60)
@@ -336,226 +165,32 @@ def _prompt_player_card(pet, enemy_pet=None):
                     while not msvcrt.kbhit():
                         time.sleep(0.02)
                     msvcrt.getwch()
-                    draw_card_menu()
+                    draw_card_menu(cursor, cards)
                     continue
                 return chosen
         time.sleep(0.05)
 
 
-def _evaluate_card_choice(player_pet, enemy_pet, card):
-    """Evaluate how good a card choice is using minimax-like scoring.
-    
-    Scores actions based on:
-    - Damage dealt (favored heavily)
-    - Healing needs
-    - Shield gaps
-    - Health differential
-    """
-    action = card.card_type
-    score = 0
-    
-    if action == "attack":
-        # Damage is valuable; scale by enemy attack stat
-        damage = enemy_pet.attack_damage
-        score += damage * 2.0
-        # Bonus if player is high health (catch them before they heal)
-        if player_pet.health > player_pet.max_health * 0.7:
-            score += 10
-    
-    elif action == "special":
-        # Special cards deal high true damage and are strongest option
-        damage = card.power
-        score += damage * 3.5
-        # Extra bonus if player is below 50% health
-        if player_pet.health < player_pet.max_health * 0.5:
-            score += 20
-    
-    elif action == "heal":
-        # Only heal if needed; penalize waste
-        health_deficit = enemy_pet.max_health - enemy_pet.health
-        if health_deficit > 0:
-            heal_amount = card.power
-            actual_heal = min(heal_amount, health_deficit)
-            score += actual_heal * 2.0
-            # Critical heal if very low
-            if enemy_pet.health < enemy_pet.max_health * 0.3:
-                score += 25
-        else:
-            score -= 20  # Penalize healing at full health
-    
-    elif action == "defense":
-        # Shield is valuable only if gap exists
-        shield_deficit = enemy_pet.max_shield - enemy_pet.shield
-        if shield_deficit > 0:
-            shield_gain = card.power
-            actual_shield = min(shield_gain, shield_deficit)
-            score += actual_shield * 1.5
-        else:
-            score -= 10  # Penalize defending at max shield
-    
-    return score
+def evaluate_enemy_card(player_pet, enemy_pet, card):
+    """Wrapper for backward compatibility."""
+    return evaluate_card_choice(player_pet, enemy_pet, card)
 
 
-def _choose_enemy_card(player_pet, enemy_pet):
-    """Use minimax strategy to choose the best card for the enemy."""
-    cards = enemy_pet.get_available_cards()
-    if not cards:
-        return None
-    
-    best_card = None
-    best_score = float('-inf')
-    
-    for card in cards:
-        # Special handling for poison_no_cd - never skip it due to cooldown
-        effect = getattr(card, "effect", None)
-        if card.card_type == "special" and effect != "poison_no_cd" and _get_cooldown(enemy_pet, card) > 0:
-            continue  # skip specials on cooldown (except poison which has no CD)
-        score = _evaluate_card_choice(player_pet, enemy_pet, card)
-        if score > best_score:
-            best_score = score
-            best_card = card
-    
-    return best_card if best_card else random.choice(cards)
+def choose_enemy_card_wrapper(player_pet, enemy_pet):
+    """Wrapper that maintains naming for transition."""
+    return choose_enemy_card(player_pet, enemy_pet)
 
 
-def _apply_card_effect(attacker, defender, card, allies=None):
-    allies = allies or []
-    action = card.card_type if card else "attack"
-    effect = getattr(card, "effect", None) if card else None
-    name = card.name if card else "Basic Attack"
-
-    # Custom effects first
-    # Special poison effect - no cooldown, stacks, true damage
-    if effect == "poison_no_cd":
-        poison_dmg = card.power if card else 0
-        # Initialize poison stacks if not present
-        if not hasattr(defender, 'poison_stacks'):
-            defender.poison_stacks = 0
-        if not hasattr(defender, 'poison_damage_per_stack'):
-            defender.poison_damage_per_stack = 0
-        
-        # Add a poison stack
-        defender.poison_stacks += 1
-        defender.poison_damage_per_stack = poison_dmg
-        
-        return f"{attacker.name} uses {name}! Applied {poison_dmg} poison (Stack {defender.poison_stacks}). This will deal {poison_dmg * defender.poison_stacks} true damage each turn!"
-    
-    # Shield regrow effect - instantly restores shield to max
-    if effect == "shield_regrow":
-        old_shield = attacker.shield
-        attacker.shield = attacker.max_shield
-        gained = attacker.shield - old_shield
-        return f"{attacker.name} uses {name}! Shield instantly restored from {old_shield} to {attacker.shield} (+{gained})!"
-    
-    # Earth defense - adds extra shield and temporary defense bonus
-    if effect == "earth_defense":
-        gain = card.power if card else 0
-        if attacker.max_shield == 0:
-            attacker.max_shield = gain
-        cap = attacker.max_shield or gain
-        old_shield = attacker.shield
-        attacker.shield = min(cap, attacker.shield + gain)
-        shield_gained = attacker.shield - old_shield
-        # Add temporary defense bonus
-        bonus_def = 10
-        attacker.defense_power += bonus_def
-        return f"{attacker.name} uses {name}! +{shield_gained} shield and +{bonus_def}% defense!"
-    
-    # Fortify - increases shield and defense significantly
-    if effect == "fortify":
-        shield_gain = card.power if card else 0
-        if attacker.max_shield == 0:
-            attacker.max_shield = shield_gain
-        cap = attacker.max_shield or shield_gain
-        old_shield = attacker.shield
-        attacker.shield = min(cap, attacker.shield + shield_gain)
-        shield_gained = attacker.shield - old_shield
-        # Increase defense by 15%
-        def_boost = 15
-        attacker.defense_power += def_boost
-        _set_cooldown(attacker, card, 3)
-        return f"{attacker.name} uses {name}! Fortified with +{shield_gained} shield and +{def_boost}% defense!"
-    
-    if effect == "team_heal":
-        heal_amount = card.power if card else 0
-        attacker.heal(heal_amount)
-        ally_count = 0
-        for ally in allies:
-            if hasattr(ally, "heal"):
-                ally.heal(max(1, heal_amount // 2))
-                ally_count += 1
-        _set_cooldown(attacker, card, 3)
-        return f"{attacker.name} uses {name}, healing {heal_amount} HP and restoring {ally_count} ally pets."
-
-    if effect == "defense_shield":
-        gain = card.power if card else 0
-        if attacker.max_shield == 0:
-            attacker.max_shield = gain
-        cap = attacker.max_shield or gain
-        attacker.shield = min(cap, attacker.shield + gain)
-        bonus_def = max(3, gain // 3)
-        attacker.defense_power += bonus_def
-        return f"{attacker.name} raises a water barrier (+{gain} shield, +{bonus_def}% defense)."
-
-    if effect == "cleanse":
-        removed = 0
-        if hasattr(attacker, 'temporary_buffs'):
-            negatives = {k: v for k, v in attacker.temporary_buffs.items() if v < 0}
-            for stat, power in negatives.items():
-                setattr(attacker, stat, getattr(attacker, stat, 0) - power)
-            attacker.temporary_buffs = {k: v for k, v in attacker.temporary_buffs.items() if v >= 0}
-            removed += len(negatives)
-        if hasattr(attacker, 'status_effects'):
-            removed += len(getattr(attacker, 'status_effects', []))
-            attacker.status_effects = []
-        heal_amount = max(0, getattr(card, "power", 0)) if card else 0
-        if heal_amount:
-            attacker.heal(heal_amount)
-        _reset_shield_regen(attacker)
-        heal_text = f" and heals {heal_amount} HP" if heal_amount else ""
-        return f"{attacker.name} uses {name} and cleanses all negative effects{heal_text}."
-
-    # Standard actions
-    if action == "attack":
-        base_damage = attacker.attack_damage if card else 3
-        defense_pct = max(0, min(100, getattr(defender, "defense_power", 0)))
-        reduced = base_damage * (1 - defense_pct / 100)
-        reduced_int = max(0, math.floor(reduced))
-        blocked = min(defender.shield, reduced_int)
-        if blocked:
-            defender.shield -= blocked
-        net_damage = max(0, reduced_int - blocked)
-        defender.take_damage(net_damage)
-        _reset_shield_regen(defender)
-        return f"{attacker.name} uses {name} for {net_damage} damage (blocked {blocked})."
-    if action == "special":
-        base_damage = card.power if card else 10
-        true_damage = max(0, math.floor(base_damage))
-        defender.take_damage(true_damage)
-        _set_cooldown(attacker, card, 3)
-        _reset_shield_regen(defender)
-        return f"{attacker.name} uses {name} for {true_damage} true damage (ignores shield)!"
-    if action == "defense":
-        gain = card.power if card else 0
-        if attacker.max_shield == 0:
-            attacker.max_shield = gain
-        cap = attacker.max_shield or gain
-        attacker.shield = min(cap, attacker.shield + gain)
-        return f"{attacker.name} braces and gains {gain} shield."
-    if action == "heal":
-        amount = card.power if card else 5
-        attacker.heal(amount)
-        return f"{attacker.name} heals {amount} HP."
-    return f"{attacker.name} hesitates."
+# Card selection and AI functions now imported from battle_system module
 
 
 def _run_battle(player_pet, enemy_pet, world_state=None, player_allies=None, enemy_allies=None):
     player_pet.shield = min(player_pet.shield, player_pet.max_shield)
     enemy_pet.shield = min(enemy_pet.shield, enemy_pet.max_shield)
-    _ensure_cooldowns(player_pet)
-    _ensure_cooldowns(enemy_pet)
-    _ensure_shield_regen(player_pet)
-    _ensure_shield_regen(enemy_pet)
+    ensure_cooldowns(player_pet)
+    ensure_cooldowns(enemy_pet)
+    ensure_shield_regen(player_pet)
+    ensure_shield_regen(enemy_pet)
     
     # Initialize poison tracking
     if not hasattr(player_pet, 'poison_stacks'):
@@ -571,10 +206,10 @@ def _run_battle(player_pet, enemy_pet, world_state=None, player_allies=None, ene
     enemy_base_def = enemy_pet.defense_power
 
     while player_pet.is_alive() and enemy_pet.is_alive():
-        _tick_cooldowns(player_pet)
-        _tick_cooldowns(enemy_pet)
-        _tick_shield_regen(player_pet)
-        _tick_shield_regen(enemy_pet)
+        tick_cooldowns(player_pet)
+        tick_cooldowns(enemy_pet)
+        tick_shield_regen(player_pet)
+        tick_shield_regen(enemy_pet)
         
         # Apply poison damage at the start of each turn (true damage)
         poison_messages = []
@@ -587,13 +222,13 @@ def _run_battle(player_pet, enemy_pet, world_state=None, player_allies=None, ene
             enemy_pet.take_damage(poison_total)
             poison_messages.append(get_text('battle', 'poison_damage').format(enemy_pet.name, poison_total, enemy_pet.poison_stacks))
         
-        _clear_console()
+        clear_console()
         print(get_text('battle', 'title'))
         print("=" * 40)
-        print(_format_pet_status(player_pet))
+        print(format_pet_status(player_pet))
         if player_pet.poison_stacks > 0:
             print("  " + get_text('battle', 'poisoned').format(player_pet.poison_stacks, player_pet.poison_stacks * player_pet.poison_damage_per_stack))
-        print(_format_pet_status(enemy_pet))
+        print(format_pet_status(enemy_pet))
         if enemy_pet.poison_stacks > 0:
             print("  " + get_text('battle', 'poisoned').format(enemy_pet.poison_stacks, enemy_pet.poison_stacks * enemy_pet.poison_damage_per_stack))
         print()
@@ -603,28 +238,28 @@ def _run_battle(player_pet, enemy_pet, world_state=None, player_allies=None, ene
             print(msg)
         if poison_messages:
             print()
-        for line in _render_cards(player_pet):
+        for line in render_cards(player_pet):
             print(line)
         print(get_text('battle', 'press_enter_attack'))
 
-        player_card = _prompt_player_card(player_pet, enemy_pet)
-        summary = _apply_card_effect(player_pet, enemy_pet, player_card, allies=player_allies)
-        _animate_action(summary)
+        player_card = prompt_player_card(player_pet, enemy_pet)
+        summary = apply_card_effect(player_pet, enemy_pet, player_card, allies=player_allies)
+        animate_action(summary)
         if not enemy_pet.is_alive():
             break
 
         time.sleep(0.4)
-        enemy_card = _choose_enemy_card(player_pet, enemy_pet)
+        enemy_card = choose_enemy_card(player_pet, enemy_pet)
         enemy_name = enemy_card.name if enemy_card else "Basic Attack"
-        _animate_action(f"{enemy_pet.name} prepares {enemy_name}...")
-        enemy_summary = _apply_card_effect(enemy_pet, player_pet, enemy_card, allies=enemy_allies)
-        _animate_action(enemy_summary)
+        animate_action(f"{enemy_pet.name} prepares {enemy_name}...")
+        enemy_summary = apply_card_effect(enemy_pet, player_pet, enemy_card, allies=enemy_allies)
+        animate_action(enemy_summary)
         if not player_pet.is_alive():
             # Clear temporary buffs when pet is defeated
             clear_temporary_buffs(player_pet)
             break
 
-        input("Press Enter to continue the fight...")
+        input(get_text('battle', 'press_enter_fight'))
 
     # Restore defense values in case temporary battle buffs were applied
     player_pet.defense_power = player_base_def
@@ -651,7 +286,7 @@ def _handle_post_move_event(world_state, areas, player, player_pos, prev_pos, re
 
     active_pet = player.get_first_living_pet()
     if not active_pet:
-        _clear_console()
+        clear_console()
         print(get_text('battle', 'need_pet'))
         time.sleep(1.2)
         with render_lock:
@@ -672,7 +307,7 @@ def _handle_post_move_event(world_state, areas, player, player_pos, prev_pos, re
     if battle_won:
         structure.mark_enemy_defeated((player_pos[0], player_pos[1]))
         redraw_flag[0] = True
-        _clear_console()
+        clear_console()
         print(get_text('battle', 'defeated').format(enemy.name, structure.enemies_remaining))
         
         # Increment quest progress if player has an active quest
@@ -687,7 +322,7 @@ def _handle_post_move_event(world_state, areas, player, player_pos, prev_pos, re
         already_captured = world_state.get("nature_spirit_captured", False)
         
         if is_nature_boss and not already_captured:
-            _clear_console()
+            clear_console()
             print("=" * 60)
             print(get_text('boss', 'nature_header'))
             print("=" * 60)
@@ -715,7 +350,7 @@ def _handle_post_move_event(world_state, areas, player, player_pos, prev_pos, re
             # Create a fresh copy of the boss for the player (with full health)
             from PetSpirit import PetSpirit, Card
             captured_spirit = PetSpirit(
-                "Nature Spirit",
+                "Caustic",
                 "Nature",
                 level=5,
                 health=70,
@@ -769,7 +404,7 @@ def _handle_post_move_event(world_state, areas, player, player_pos, prev_pos, re
         earth_already_captured = world_state.get("earth_spirit_captured", False)
         
         if is_earth_boss and not earth_already_captured:
-            _clear_console()
+            clear_console()
             print("=" * 60)
             print(get_text('boss', 'earth_header'))
             print("=" * 60)
@@ -798,7 +433,7 @@ def _handle_post_move_event(world_state, areas, player, player_pos, prev_pos, re
             # Create a fresh copy of the boss for the player (with full health)
             from PetSpirit import PetSpirit, Card
             captured_spirit = PetSpirit(
-                "Earth Spirit",
+                "Dirtling",
                 "Earth",
                 level=10,
                 health=180,
@@ -846,40 +481,37 @@ def _handle_post_move_event(world_state, areas, player, player_pos, prev_pos, re
                 time.sleep(0.02)
             msvcrt.getwch()
             
-            # Display ending story sequence
-            _clear_console()
-            print("=" * 60)
-            print()
-            for i in range(3):
-                print(get_text('story', 'end', i))
-                print()
-                time.sleep(0.8)
-            print("=" * 60)
-            print("\n" + get_text('ui', 'press_any_key'))
-            while not msvcrt.kbhit():
-                time.sleep(0.02)
-            msvcrt.getwch()
+            # Display ending story sequence (press Enter to step through)
+            _play_story_ending(world_state)
         
         # Check for item drop
         dungeon_floor = world_state.get('dungeon_floor', 1)
         dropped_item = generate_random_item(dungeon_floor)
         if dropped_item:
-            _add_item_to_inventory(player, dropped_item)
-            print("\n" + get_text('battle', 'item_dropped').format(enemy.name, dropped_item))
-            print(f"   {dropped_item.description}")
+            added = add_item_to_inventory(player, dropped_item)
+            if added:
+                print("\n" + get_text('battle', 'item_dropped').format(enemy.name, dropped_item))
+                print(f"   {dropped_item.description}")
+            else:
+                print("\n" + get_text('ui', 'inventory_item_drop_skipped'))
         
         time.sleep(1.5)
     else:
-        _clear_console()
+        # Pet was defeated - check if player has other living pets
+        clear_console()
         print(get_text('battle', 'pet_defeated').format(active_pet.name))
         time.sleep(1.0)
         
-        # Show tutorial message on first defeat
-        if not world_state.get("first_defeat_shown", False):
-            _clear_console()
+        # Check if player has any other living pets
+        remaining_pets = [p for p in player.get_pets() if isinstance(p, type(active_pet)) and p.is_alive()]
+        if not remaining_pets:
+            # No more living pets - exit dungeon
+            clear_console()
             print("=" * 50)
             print(get_text('ui', 'defeat_header'))
             print("=" * 50)
+            print()
+            print(get_text('ui', 'all_pets_defeated'))
             print()
             print(get_text('ui', 'defeat_message'))
             print()
@@ -888,23 +520,34 @@ def _handle_post_move_event(world_state, areas, player, player_pos, prev_pos, re
             print(get_text('ui', 'defeat_tip3'))
             print()
             print("=" * 50)
-            print("\n" + get_text('ui', 'press_any_key'))
+            print("\nRetreat to the city gate...")
+            print(get_text('ui', 'press_any_key'))
             import msvcrt
             while not msvcrt.kbhit():
                 time.sleep(0.02)
             msvcrt.getwch()
             world_state["first_defeat_shown"] = True
-        
-        with render_lock:
-            structure.restore_cell(player_pos[0], player_pos[1])
-            _perform_transition(
-                world_state,
-                areas,
-                ("city", "city_dungeon_east"),
-                player_pos,
-                redraw_flag,
-                player,
-            )
+            
+            with render_lock:
+                structure.restore_cell(player_pos[0], player_pos[1])
+                _perform_transition(
+                    world_state,
+                    areas,
+                    ("city", "city_dungeon_east"),
+                    player_pos,
+                    redraw_flag,
+                    player,
+                )
+        else:
+            # Player has other living pets - show defeat but stay in dungeon
+            print(f"You have {len(remaining_pets)} pet(s) remaining.")
+            time.sleep(0.5)
+            # Move player back to previous position to escape enemy
+            with render_lock:
+                structure.restore_cell(player_pos[0], player_pos[1])
+                player_pos[0], player_pos[1] = prev_pos
+                structure._structure[player_pos[0]][player_pos[1]] = PLAYER_CHAR
+            redraw_flag[0] = True
     _set_battle_mode(world_state, False)
 
 
@@ -920,7 +563,7 @@ def _try_fishing_event(structure, player, world_state, player_pos):
         return False
 
     world_state["in_menu"] = True
-    _clear_console()
+    clear_console()
     print("Harbor Fishing")
     print("=" * 40)
     if world_state.get("water_pet_caught"):
@@ -930,11 +573,11 @@ def _try_fishing_event(structure, player, world_state, player_pos):
         time.sleep(0.8)
         print("A gentle glow rises from the water!")
         time.sleep(0.8)
-        water_pet = _create_water_pet()
+        water_pet = create_water_pet()
         player.add_pet(water_pet)
         world_state["water_pet_caught"] = True
         print(f"\nYou caught {water_pet.name}, a Water pet spirit!")
-        print(_format_pet_details(water_pet))
+        print(format_pet_details(water_pet))
     print("\nPress any key to continue...")
     import msvcrt
     while not msvcrt.kbhit():
@@ -952,7 +595,7 @@ def _open_hospital_healing_menu(player, world_state):
     
     pets = [p for p in player.get_pets() if isinstance(p, PetSpirit)]
     if not pets:
-        _clear_console()
+        clear_console()
         print(get_text('ui', 'hospital_header'))
         print("=" * 40)
         print(get_text('ui', 'hospital_no_pets'))
@@ -965,7 +608,7 @@ def _open_hospital_healing_menu(player, world_state):
     cursor = 0
     
     def draw_menu():
-        _clear_console()
+        clear_console()
         print(get_text('ui', 'hospital_select'))
         print("=" * 40)
         print(get_text('ui', 'hospital_free'))
@@ -1006,7 +649,7 @@ def _open_hospital_healing_menu(player, world_state):
             elif ch == '\r':  # Enter
                 selected_pet = pets[cursor]
                 if selected_pet.health >= selected_pet.max_health:
-                    _clear_console()
+                    clear_console()
                     print(get_text('ui', 'hospital_pet_full').format(selected_pet.name))
                     time.sleep(1.0)
                     draw_menu()
@@ -1014,7 +657,7 @@ def _open_hospital_healing_menu(player, world_state):
                     old_health = selected_pet.health
                     selected_pet.health = selected_pet.max_health
                     selected_pet.shield = 0  # Reset shield
-                    _clear_console()
+                    clear_console()
                     print("\n" + get_text('ui', 'hospital_healed').format(selected_pet.name))
                     print(f"HP: {old_health} → {selected_pet.health}")
                     print("\n" + get_text('ui', 'press_any_key'))
@@ -1028,7 +671,9 @@ def _open_hospital_healing_menu(player, world_state):
 
 
 def _open_library_study_menu(player, world_state):
-    """Library study desk: consume an item with a small study bonus for a chosen pet."""
+    """Library study desk: consume an item with a small study bonus for a chosen pet - cursor-based."""
+    import msvcrt
+    
     usable_items = [
         (idx, itm)
         for idx, itm in enumerate(player._item_inventory)
@@ -1039,34 +684,41 @@ def _open_library_study_menu(player, world_state):
         for idx, pet in enumerate(player.get_pets())
         if hasattr(pet, "max_health")
     ]
+    
+    if not usable_items or not pets:
+        clear_console()
+        print("=" * 70)
+        print("LIBRARY STUDY DESK".center(70))
+        print("=" * 70)
+        print("\nNothing to study. Need both items and pets.")
+        input("\nPress Enter to leave...")
+        return
+    
     bonus_fraction = 0.25
-
-    def render(items, pet_list, note=""):
-        _clear_console()
+    item_cursor = 0
+    pet_cursor = 0
+    selection_stage = "item"  # "item" or "pet"
+    
+    def render():
+        clear_console()
         print("=" * 70)
         print("LIBRARY STUDY DESK".center(70))
         print("=" * 70)
         print("Study an item with a pet for a +25% knowledge bonus.\n")
-        if note:
-            print(note + "\n")
-        if not items:
-            print("No usable items available.")
-        else:
-            print("Items:")
-            for display_idx, (slot_idx, itm) in enumerate(items, 1):
-                print(f"  {display_idx}. Slot {slot_idx + 1}: {itm}")
-        print()
-        if not pet_list:
-            print("No pets are available to learn.")
-        else:
-            print("Pets:")
-            for display_idx, (_, pet) in enumerate(pet_list, 1):
-                element = getattr(pet, "element", "?")
-                print(
-                    f"  {display_idx}. {pet.name} [{element}] HP {pet.health}/{pet.max_health}"
-                )
-        print("\nPress Enter without typing to leave.")
-
+        
+        print("Items (↑↓ to navigate):")
+        for i, (slot_idx, itm) in enumerate(usable_items):
+            prefix = "▶ " if selection_stage == "item" and i == item_cursor else "  "
+            print(f"{prefix}{i + 1}. Slot {slot_idx + 1}: {itm}")
+        
+        print("\nPets (↑↓ to navigate):")
+        for i, (_, pet) in enumerate(pets):
+            prefix = "▶ " if selection_stage == "pet" and i == pet_cursor else "  "
+            element = getattr(pet, "element", "?")
+            print(f"{prefix}{i + 1}. {pet.name} [{element}] HP {pet.health}/{pet.max_health}")
+        
+        print("\nControls: ↑↓/WA: Navigate | Tab: Switch | Enter: Select | Esc: Exit")
+    
     def apply_with_bonus(item, pet):
         base_result = item.apply_to_pet(pet)
         bonus_line = ""
@@ -1085,57 +737,72 @@ def _open_library_study_menu(player, world_state):
             pretty = stat.replace("_", " ")
             bonus_line = f"Study bonus: +{bonus_amount} {pretty} ({current} → {new_value})"
         return base_result, bonus_line
-
-    render(usable_items, pets)
-    if not usable_items or not pets:
-        input("\nPress Enter to leave the desk...")
-        return
-
+    
+    render()
+    
     while True:
-        choice = input("\nChoose an item number to study (or press Enter to leave): ").strip()
-        if choice == "":
+        key = msvcrt.getwch()
+        
+        if key == '\x1b':  # Escape
             return
-        if not choice.isdigit() or not (1 <= int(choice) <= len(usable_items)):
-            render(usable_items, pets, "Invalid item selection. Try again.")
-            continue
-        item_slot, item = usable_items[int(choice) - 1]
-
-        pet_choice = input("Select a pet number to receive the study bonus: ").strip()
-        if not pet_choice.isdigit() or not (1 <= int(pet_choice) <= len(pets)):
-            render(usable_items, pets, "Invalid pet selection. Try again.")
-            continue
-        pet = pets[int(pet_choice) - 1][1]
-
-        result, bonus_line = apply_with_bonus(item, pet)
-        player._item_inventory[item_slot] = "Empty"
-
-        _clear_console()
-        print("=" * 70)
-        print("LIBRARY STUDY RESULT".center(70))
-        print("=" * 70)
-        print(f"\nUsed {item.name} with {pet.name}.")
-        if result:
-            print(result)
-        if bonus_line:
-            print(bonus_line)
-        input("\nPress Enter to continue...")
-
-        usable_items = [
-            (idx, itm)
-            for idx, itm in enumerate(player._item_inventory)
-            if isinstance(itm, Item) and getattr(itm, "is_usable", True)
-        ]
-        pets = [
-            (idx, pet)
-            for idx, pet in enumerate(player.get_pets())
-            if hasattr(pet, "max_health")
-        ]
-        if not usable_items or not pets:
-            _clear_console()
-            print("Nothing else to study right now.")
-            input("\nPress Enter to return to the city...")
-            return
-        render(usable_items, pets)
+        elif key == '\r':  # Enter - confirm selection
+            item_slot, item = usable_items[item_cursor]
+            pet = pets[pet_cursor][1]
+            
+            result, bonus_line = apply_with_bonus(item, pet)
+            player._item_inventory[item_slot] = "Empty"
+            
+            clear_console()
+            print("=" * 70)
+            print("LIBRARY STUDY RESULT".center(70))
+            print("=" * 70)
+            print(f"\nUsed {item.name} with {pet.name}.")
+            if result:
+                print(result)
+            if bonus_line:
+                print(bonus_line)
+            input("\nPress Enter to continue...")
+            
+            # Refresh lists
+            usable_items = [
+                (idx, itm)
+                for idx, itm in enumerate(player._item_inventory)
+                if isinstance(itm, Item) and getattr(itm, "is_usable", True)
+            ]
+            pets = [
+                (idx, pet)
+                for idx, pet in enumerate(player.get_pets())
+                if hasattr(pet, "max_health")
+            ]
+            
+            if not usable_items or not pets:
+                clear_console()
+                print("Nothing else to study right now.")
+                input("\nPress Enter to return to the city...")
+                return
+            
+            item_cursor = min(item_cursor, len(usable_items) - 1)
+            pet_cursor = min(pet_cursor, len(pets) - 1)
+            render()
+        elif key.lower() == 'w' or key == '\x00':  # W or up arrow
+            if key == '\x00':
+                msvcrt.getwch()  # consume arrow key suffix
+            if selection_stage == "item":
+                item_cursor = (item_cursor - 1) % len(usable_items)
+            else:
+                pet_cursor = (pet_cursor - 1) % len(pets)
+            render()
+        elif key.lower() == 'a' or key == 's':  # A or down arrow
+            if key == 's':
+                msvcrt.getwch()  # consume arrow key suffix
+            if selection_stage == "item":
+                item_cursor = (item_cursor + 1) % len(usable_items)
+            else:
+                pet_cursor = (pet_cursor + 1) % len(pets)
+            render()
+        elif key == '\t':  # Tab - switch between item and pet selection
+            selection_stage = "pet" if selection_stage == "item" else "item"
+            render()
 
 
 def _select_battle_pet(player, current_pet, world_state):
@@ -1158,10 +825,10 @@ def _select_battle_pet(player, current_pet, world_state):
         cursor = 0
     
     def draw_menu():
-        _clear_console()
-        print("SELECT BATTLE PET")
+        clear_console()
+        print(get_text('ui', 'select_battle_pet'))
         print("=" * 40)
-        print("Choose which pet will lead the battle:")
+        print(get_text('ui', 'choose_battle_pet'))
         print()
         
         for idx, pet in enumerate(living_pets):
@@ -1170,7 +837,7 @@ def _select_battle_pet(player, current_pet, world_state):
             print(f"{marker} {idx + 1}. {pet.name} [{pet.element}] - {status}")
         
         print()
-        print("Arrow keys/W/S to navigate, Enter to select, ESC to cancel")
+        print(get_text('ui', 'select_pet_controls'))
     
     draw_menu()
     
@@ -1198,15 +865,156 @@ def _select_battle_pet(player, current_pet, world_state):
         time.sleep(0.05)
 
 
-def _check_for_cheat(player):
-    """Check if any pet has all stats at 999+ (indicating cheating)."""
-    for pet in player.get_pets():
-        if (pet.health >= 999 and pet.max_health >= 999 and 
-            pet.shield >= 999 and pet.max_shield >= 999 and
-            pet.attack_damage >= 999 and pet.defense_power >= 999 and
-            pet.level >= 999):
+def handle_hospital_interaction(world_state, player, player_pos, redraw_flag):
+    """Handle hospital healing menu interaction."""
+    if world_state.get("name") != "hospital":
+        return False
+    from Rooms import HospitalRoom
+    structure = world_state["structure"]
+    if not isinstance(structure, HospitalRoom) or not hasattr(structure, "_healing_cross_pos"):
+        return False
+    cross_row, cross_col = structure._healing_cross_pos
+    y, x = player_pos[0], player_pos[1]
+    if abs(y - cross_row) <= 1 and abs(x - cross_col) <= 1:
+        world_state["in_menu"] = True
+        _open_hospital_healing_menu(player, world_state)
+        world_state["in_menu"] = False
+        redraw_flag[0] = True
+        time.sleep(0.02)
+        return True
+    return False
+
+
+def handle_library_interaction(world_state, player, player_pos, redraw_flag):
+    """Handle library study desk interaction."""
+    if world_state.get("name") != "library":
+        return False
+    from Rooms import LibraryRoom
+    structure = world_state["structure"]
+    if not isinstance(structure, LibraryRoom):
+        return False
+    desk_row, desk_col = getattr(structure, "study_station", (None, None))
+    y, x = player_pos[0], player_pos[1]
+    if desk_row is not None and abs(y - desk_row) <= 1 and abs(x - desk_col) <= 1:
+        world_state["in_menu"] = True
+        _open_library_study_menu(player, world_state)
+        world_state["in_menu"] = False
+        redraw_flag[0] = True
+        time.sleep(0.02)
+        return True
+    return False
+
+
+def handle_firestation_walls(world_state, player, player_pos, structure, redraw_flag):
+    """Handle firestation wall poster interactions."""
+    if world_state.get("name") != "fire_station":
+        return False
+    from Rooms import FireStationRoom
+    from Items import AllStatItem
+    from translations import Translations
+    
+    if not isinstance(structure, FireStationRoom):
+        return False
+    
+    y, x = player_pos[0], player_pos[1]
+    lang = world_state.get('language', 'en')
+    
+    # Check beidl wall
+    if hasattr(structure, "_wall_pos_beidl"):
+        wall_row, wall_col = structure._wall_pos_beidl
+        if abs(y - wall_row) <= 1 and abs(x - wall_col) <= 1:
+            world_state["in_menu"] = True
+            print("\033[2J\033[H")
+            print(FireStationRoom.wall_image_beidl)
+            dialogue_key = (lang, 'firestation', 'wall_image_beidl', 0, 'start')
+            dialogue = Translations.get(dialogue_key, "")
+            if dialogue:
+                print(f"\n{dialogue}")
+            if not world_state.get('received_beidl_poster', False):
+                beidl_item = AllStatItem("Beidl Festival Memory", 5, "A cherished memory of the town festival. Boosts all stats of all pets by 5.", "Epic")
+                add_item_to_inventory(player, beidl_item)
+                results = beidl_item.apply_to_all_pets(player)
+                print(f"\n✓ Received: {beidl_item.name}!")
+                for result in results:
+                    print(f"  {result}")
+                world_state['received_beidl_poster'] = True
+            print("\nPress any key to return...")
+            import msvcrt
+            msvcrt.getwch()
+            world_state["in_menu"] = False
+            redraw_flag[0] = True
+            return True
+    
+    # Check liebenstein wall
+    if hasattr(structure, "_wall_pos_liebenstein"):
+        wall_row, wall_col = structure._wall_pos_liebenstein
+        if abs(y - wall_row) <= 1 and abs(x - wall_col) <= 1:
+            world_state["in_menu"] = True
+            print("\033[2J\033[H")
+            print(FireStationRoom.wall_image_liebenstein)
+            dialogue_key = (lang, 'firestation', 'wall_image_liebenstein', 0, 'start')
+            dialogue = Translations.get(dialogue_key, "")
+            if dialogue:
+                print(f"\n{dialogue}")
+            if not world_state.get('received_liebenstein_poster', False):
+                liebenstein_item = AllStatItem("Liebenstein Festival Memory", 5, "A cherished memory of the village festival. Boosts all stats of all pets by 5.", "Epic")
+                add_item_to_inventory(player, liebenstein_item)
+                results = liebenstein_item.apply_to_all_pets(player)
+                print(f"\n✓ Received: {liebenstein_item.name}!")
+                for result in results:
+                    print(f"  {result}")
+                world_state['received_liebenstein_poster'] = True
+            print("\nPress any key to return...")
+            import msvcrt
+            msvcrt.getwch()
+            world_state["in_menu"] = False
+            redraw_flag[0] = True
             return True
     return False
+
+
+def handle_basement_chest(world_state, player, player_pos, structure, redraw_flag):
+    """Handle basement chest interaction."""
+    if world_state.get("name") != "basement":
+        return False
+    if not hasattr(structure, "_chest_bbox"):
+        return False
+    top, left, bottom, right = structure._chest_bbox
+    y, x = player_pos[0], player_pos[1]
+    if (top - 1) <= y <= (bottom + 1) and (left - 1) <= x <= (right + 1):
+        inventory_flag = [False]
+        _open_inventory_with_extra(player, inventory_flag, redraw_flag, structure, extra=(5, 5))
+        return True
+    return False
+
+
+def handle_market_table(world_state, player, player_pos, structure, redraw_flag):
+    """Handle market table interaction."""
+    if world_state.get("name") != "market":
+        return False
+    from Rooms import MarketRoom
+    if not isinstance(structure, MarketRoom) or not hasattr(structure, "table_positions"):
+        return False
+    y, x = player_pos[0], player_pos[1]
+    for table_y, table_x in structure.table_positions:
+        if abs(y - table_y) <= 1 and abs(x - table_x) <= 1:
+            world_state["in_menu"] = True
+            _open_market_trading(player, world_state, redraw_flag)
+            world_state["in_menu"] = False
+            return True
+    return False
+
+
+def _check_for_cheat(player):
+    """Check if any pet has any single stat exceeding 999 (indicating cheating)."""
+    for pet in player.get_pets():
+        if (pet.health > 999 or pet.max_health > 999 or 
+            pet.shield > 999 or pet.max_shield > 999 or
+            pet.attack_damage > 999 or pet.defense_power > 999 or
+            pet.level > 999):
+            return True
+    return False
+
 
 
 def _key_listener(world_state, areas, player_pos, running_flag, player, inventory_flag, redraw_flag, render_lock):
@@ -1236,7 +1044,7 @@ def _key_listener(world_state, areas, player_pos, running_flag, player, inventor
     while running_flag[0]:
         # Check for cheat detection
         if _check_for_cheat(player):
-            _clear_console()
+            clear_console()
             print("=" * 60)
             print()
             print(get_text('story', 'cheat'))
@@ -1279,15 +1087,15 @@ def _key_listener(world_state, areas, player_pos, running_flag, player, inventor
             elif keyboard.lower() == 'q':
                 # Open exit menu instead of immediate quit
                 world_state["in_menu"] = True
-                choice = _prompt_exit_menu(player, world_state)
+                choice = prompt_exit_menu(player, world_state)
                 world_state["in_menu"] = False
                 if choice == "continue":
                     redraw_flag[0] = True
                 elif choice == "save_exit":
                     try:
-                        _save_game("savegame.json", player, world_state)
+                        save_game("savegame.json", player, world_state)
                     except Exception as e:
-                        _clear_console()
+                        clear_console()
                         print(f"Save failed: {e}")
                         time.sleep(1.0)
                     running_flag[0] = False
@@ -1301,7 +1109,7 @@ def _key_listener(world_state, areas, player_pos, running_flag, player, inventor
                 # Toggle language
                 lang = world_state.get('language', 'en')
                 world_state['language'] = 'de' if lang == 'en' else 'en'
-                _clear_console()
+                clear_console()
                 print("=" * 40)
                 print(f"Language set to: {world_state['language'].upper()}")
                 print("Press any key to continue...")
@@ -1373,7 +1181,7 @@ def _key_listener(world_state, areas, player_pos, running_flag, player, inventor
                                         "A cherished memory of the town festival. Boosts all stats of all pets by 5.",
                                         "Epic"
                                     )
-                                    _add_item_to_inventory(player, beidl_item)
+                                    add_item_to_inventory(player, beidl_item)
                                     # Apply the buff to all pets immediately
                                     results = beidl_item.apply_to_all_pets(player)
                                     print(f"\n✓ Received: {beidl_item.name}!")
@@ -1410,7 +1218,7 @@ def _key_listener(world_state, areas, player_pos, running_flag, player, inventor
                                         "A cherished memory of the village festival. Boosts all stats of all pets by 5.",
                                         "Epic"
                                     )
-                                    _add_item_to_inventory(player, liebenstein_item)
+                                    add_item_to_inventory(player, liebenstein_item)
                                     # Apply the buff to all pets immediately
                                     results = liebenstein_item.apply_to_all_pets(player)
                                     print(f"\n✓ Received: {liebenstein_item.name}!")
@@ -1477,12 +1285,12 @@ def _key_listener(world_state, areas, player_pos, running_flag, player, inventor
                             break
                     if npc_near:
                         world_state["in_menu"] = True
-                        _open_npc_dialogue(npc_near, world_state, player)
+                        open_npc_dialogue(npc_near, world_state, player)
                         world_state["in_menu"] = False
                         redraw_flag[0] = True
                         time.sleep(0.02)
                         continue
-                    destination = _resolve_transition(structure, player_pos)
+                    destination = resolve_transition(structure, player_pos)
                     if destination:
                         with render_lock:
                             _perform_transition(
@@ -1499,7 +1307,7 @@ def _key_listener(world_state, areas, player_pos, running_flag, player, inventor
 # Referenz (".\.specstory\history\2025-11-18_16-56Z-key-press-detection-for-player-movement-in-game.md")
 
 
-def _place_npcs_on_map(world_state):
+def place_npcs_on_map(world_state):
     """Place NPC markers on the current map based on registry."""
     area = world_state.get('name')
     structure = world_state.get('structure')
@@ -1508,16 +1316,16 @@ def _place_npcs_on_map(world_state):
         return
     # Precompute waypoints per area once
     if area == 'city' and not world_state.get('npc_waypoints_city'):
-        world_state['npc_waypoints_city'] = _compute_city_waypoints(structure)
+        world_state['npc_waypoints_city'] = compute_city_waypoints(structure)
     if area == 'home' and not world_state.get('npc_waypoints_home'):
-        world_state['npc_waypoints_home'] = _compute_home_waypoints(structure)
+        world_state['npc_waypoints_home'] = compute_home_waypoints(structure)
 
     active = []
     for npc in registry.get(area, []):
         # Center spawn on first placement in any area
         if not getattr(npc, '_initialized', False):
             cy, cx = structure.height // 2, structure.width // 2
-            ny, nx = _nearest_walkable(structure, cy, cx)
+            ny, nx = nearest_walkable(structure, cy, cx)
             if ny is not None:
                 npc.row, npc.col = ny, nx
             if area == 'city':
@@ -1531,7 +1339,7 @@ def _place_npcs_on_map(world_state):
     world_state['active_npcs'] = active
 
 
-def _move_npcs(world_state, player_pos):
+def move_npcs(world_state, player_pos):
     """Move NPCs along waypoints for the current area."""
     area = world_state.get('name')
     structure = world_state.get('structure')
@@ -1558,7 +1366,7 @@ def _move_npcs(world_state, player_pos):
         idx = getattr(npc, '_route_idx', 0) % len(waypoints)
         target = waypoints[idx]
         # compute next step via BFS
-        step = _find_path_step(structure, (npc.row, npc.col), target, avoid=[tuple(player_pos)])
+        step = find_path_step(structure, (npc.row, npc.col), target, avoid=[tuple(player_pos)])
         if step:
             nr, nc = step
             npc.row, npc.col = nr, nc
@@ -1569,7 +1377,7 @@ def _move_npcs(world_state, player_pos):
         glyph = getattr(npc, 'glyph', 'N')
         structure._structure[npc.row][npc.col] = glyph
 
-def _compute_city_waypoints(structure):
+def compute_city_waypoints(structure):
     """Scan city map for portal-adjacent cells to buildings and return them as waypoints."""
     house_targets = {"fire_station", "hospital", "library", "market", "city_hall"}
     points = set()
@@ -1583,12 +1391,12 @@ def _compute_city_waypoints(structure):
     # Sort for consistent routing
     return sorted(points)
 
-def _compute_home_waypoints(structure):
+def compute_home_waypoints(structure):
     """Generate a small loop of waypoints in Home: center + portal-adjacent cells."""
     points = set()
     # center point
     cy, cx = structure.height // 2, structure.width // 2
-    ny, nx = _nearest_walkable(structure, cy, cx)
+    ny, nx = nearest_walkable(structure, cy, cx)
     if ny is not None:
         points.add((ny, nx))
     # portal-adjacent targets
@@ -1598,19 +1406,19 @@ def _compute_home_waypoints(structure):
             if dest:
                 # Home portals are on non-walkable border tiles.
                 # Use the nearest walkable cell adjacent to the portal as a waypoint.
-                wy, wx = _nearest_walkable(structure, y, x)
+                wy, wx = nearest_walkable(structure, y, x)
                 if wy is not None:
                     points.add((wy, wx))
     pts = sorted(points)
     # ensure at least a few positions; otherwise sample neighbors around center
     if len(pts) < 3:
         for dy, dx in [(-2,0),(2,0),(0,-2),(0,2)]:
-            ny, nx = _nearest_walkable(structure, cy + dy, cx + dx)
+            ny, nx = nearest_walkable(structure, cy + dy, cx + dx)
             if ny is not None:
                 pts.append((ny, nx))
     return pts
 
-def _nearest_walkable(structure, cy, cx):
+def nearest_walkable(structure, cy, cx):
     """Find the nearest walkable cell to (cy, cx)."""
     visited = set()
     q = deque([(cy, cx)])
@@ -1626,7 +1434,7 @@ def _nearest_walkable(structure, cy, cx):
                 q.append((ny, nx))
     return None, None
 
-def _find_path_step(structure, start, target, avoid=None):
+def find_path_step(structure, start, target, avoid=None):
     """Return the next step toward target using BFS over walkable cells."""
     if not target:
         return None
@@ -1655,7 +1463,7 @@ def _find_path_step(structure, start, target, avoid=None):
     return None
 
 
-def _get_dialogue_line(world_state, kind, name_or_key, part, quest_status):
+def get_dialogue_line(world_state, kind, name_or_key, part, quest_status):
     lang = world_state.get('language', 'en')
     key = (lang, kind, name_or_key, part, quest_status)
     if key in Translations:
@@ -1667,7 +1475,7 @@ def _get_dialogue_line(world_state, kind, name_or_key, part, quest_status):
     return "..."
 
 
-def _update_npc_quest(npc, world_state, player=None):
+def update_npc_quest(npc, world_state, player=None):
     """Update and return the NPC's quest status using npc.quest.
 
     Returns one of 'start' | 'in_progress' | 'complete'.
@@ -1693,12 +1501,27 @@ def _update_npc_quest(npc, world_state, player=None):
             npc.quest = 'start'
         return npc.quest
     
+    # Sam quest logic: transitions when player gets a pet, completes when both easter eggs are found
+    if npc.name == 'Sam' and player:
+        has_pet = bool(player.get_pets())
+        nature_found = world_state.get('nature_spirit_captured', False)
+        earth_found = world_state.get('earth_spirit_captured', False)
+        both_found = nature_found and earth_found
+        
+        if both_found:
+            npc.quest = 'complete'
+        elif has_pet:
+            npc.quest = 'in_progress'
+        else:
+            npc.quest = 'start'
+        return npc.quest
+    
     # Default for other NPCs
     npc.quest = npc.quest or 'start'
     return npc.quest
 
 
-def _open_quest_dialogue(npc, world_state, player):
+def open_quest_dialogue(npc, world_state, player):
     """Handle dialogue and quest interactions with the Major NPC."""
     import msvcrt
     
@@ -1717,37 +1540,38 @@ def _open_quest_dialogue(npc, world_state, player):
         status = 'quest_offer'
     
     # Show dialogue
-    _clear_console()
+    clear_console()
     print("=" * 60)
     print(f"{npc.name}")
     print("-" * 60)
     
-    text = _get_dialogue_line(world_state, 'npc', npc.name, npc.part, status)
+    text = get_dialogue_line(world_state, 'npc', npc.name, npc.part, status)
     print(text)
     print("=" * 60)
     
     # Handle quest states
     if status == 'quest_offer':
         # Offer a new quest
-        print("\nYou have accepted a new quest!")
+        print("\n" + get_text('ui', 'quest_accepted'))
         new_quest = quest_system.offer_next_quest()
         quest_system.set_active_quest(new_quest)
-        print(f"Quest: {new_quest.title}")
-        print(f"Description: {new_quest.description}")
-        print(f"Objective: Defeat {new_quest.enemies_to_kill} enemies")
-        print(f"Reward: {new_quest.reward_item}")
+        print(f"{get_text('ui', 'quest_current')} {new_quest.title}")
+        print(f"{get_text('ui', 'quest_description')} {new_quest.description}")
+        print(f"{get_text('ui', 'quest_objective')} Defeat {new_quest.enemies_to_kill} enemies")
+        print(f"{get_text('ui', 'quest_reward')} {new_quest.reward_item}")
     elif status == 'quest_active':
         # Show quest progress
-        print(f"\nCurrent Quest: {active_quest.title}")
-        print(f"Progress: {active_quest.progress()} enemies defeated")
-        print(f"Description: {active_quest.description}")
+        print(f"\n{get_text('ui', 'quest_current')} {active_quest.title}")
+        print(f"{get_text('ui', 'quest_progress')} {active_quest.progress()} enemies defeated")
+        print(f"{get_text('ui', 'quest_description')} {active_quest.description}")
     elif status == 'quest_complete':
         # Complete the quest and give reward
         print(f"\nQuest Completed: {active_quest.title}")
         reward = quest_system.complete_active_quest()
         if reward:
-            player._item_inventory.append(reward)
-            print(f"You received: {reward}")
+            # Place reward into first empty slot (no inventory growth)
+            add_item_to_inventory(player, reward)
+            print(f"{get_text('ui', 'quest_reward')} {reward}")
     
     print("\n" + "=" * 60)
     print("\nPress any key to continue...")
@@ -1757,20 +1581,20 @@ def _open_quest_dialogue(npc, world_state, player):
 
 
 
-def _open_npc_dialogue(npc, world_state, player=None):
+def open_npc_dialogue(npc, world_state, player=None):
     import msvcrt
     
     # Special handling for the Major NPC - Quest system
     if npc.name == "Major" and player:
-        _open_quest_dialogue(npc, world_state, player)
+        open_quest_dialogue(npc, world_state, player)
         return
     
     # Update quest and use npc.quest for dialogue status
-    _update_npc_quest(npc, world_state, player)
+    update_npc_quest(npc, world_state, player)
     status = getattr(npc, 'quest', 'start')
     
-    text = _get_dialogue_line(world_state, 'npc', npc.name, npc.part, status)
-    _clear_console()
+    text = get_dialogue_line(world_state, 'npc', npc.name, npc.part, status)
+    clear_console()
     print("=" * 60)
     print(f"{npc.name}")
     print("-" * 60)
@@ -1799,12 +1623,12 @@ def _open_market_trading(player, world_state, redraw_flag):
     lang = world_state.get('language', 'en')
     
     # Show trading interface dialogue
-    _clear_console()
+    clear_console()
     print("=" * 60)
     print("MARKET TRADING")
 
     print("-" * 60)
-    text = _get_dialogue_line(world_state, 'market', 'trading_interface', 0, 'start')
+    text = get_dialogue_line(world_state, 'market', 'trading_interface', 0, 'start')
     print(text)
     print("=" * 60)
     print("\nPress any key to continue...")
@@ -1812,74 +1636,82 @@ def _open_market_trading(player, world_state, redraw_flag):
         time.sleep(0.02)
     msvcrt.getwch()
     
-    # Show inventory and let player select 4 temporary items
-    selected_items = []
-    selected_indices = []
-    
-    while len(selected_items) < 4:
-        _clear_console()
+    # Show inventory and let player select 4 temporary items with a cursor
+    temp_items = [(idx, item) for idx, item in enumerate(player._item_inventory) if isinstance(item, Item) and item.item_type == "temporary"]
+    if not temp_items:
+        print("\nNo temporary items available to trade!")
         print("=" * 60)
-        print(f"SELECT ITEMS FOR TRADE ({len(selected_items)}/4)")
+        print("\nPress any key to continue...")
+        while not msvcrt.kbhit():
+            time.sleep(0.02)
+        msvcrt.getwch()
+        redraw_flag[0] = True
+        return
+
+    selected_indices = []  # inventory indices in selection order
+    selected_set = set()
+    cursor = 0
+
+    def draw_trading_menu():
+        clear_console()
+        print("=" * 60)
+        print(f"SELECT ITEMS FOR TRADE ({len(selected_indices)}/4)")
         print("-" * 60)
-        
-        # Show inventory with numbers for selection
-        temp_items = []
-        temp_indices = []
-        for i, item in enumerate(player._item_inventory):
-            if isinstance(item, Item) and item.item_type == "temporary" and i not in selected_indices:
-                temp_items.append(item)
-                temp_indices.append(i)
-        
-        if not temp_items:
-            print("\nNo temporary items available to trade!")
-            print("=" * 60)
-            print("\nPress any key to continue...")
-            while not msvcrt.kbhit():
-                time.sleep(0.02)
-            msvcrt.getwch()
-            redraw_flag[0] = True
-            return
-        
-        for idx, item in enumerate(temp_items, 1):
-            print(f"{idx}. {item.name} [{item.rarity}] - {item.description}")
-        
-        if selected_items:
-            print(f"\nSelected ({len(selected_items)}/4):")
-            for item in selected_items:
-                print(f"  ✓ {item.name} [{item.rarity}]")
-        
+        for display_idx, (inv_idx, item) in enumerate(temp_items, 1):
+            marker = "▶" if display_idx - 1 == cursor else " "
+            checked = "x" if inv_idx in selected_set else " "
+            print(f"{marker} [{checked}] {display_idx}. {item.name} [{item.rarity}] - {item.description}")
         print("\n" + "-" * 60)
-        print("Enter item number (1-{}):".format(len(temp_items)), end=" ")
-        
-        choice_str = ""
-        while True:
-            if msvcrt.kbhit():
-                char = msvcrt.getwch()
-                if char == '\r':
-                    print()
-                    break
-                elif char.isdigit():
-                    choice_str += char
-                    print(char, end="", flush=True)
-                elif char == '\x08':  # Backspace
-                    if choice_str:
-                        choice_str = choice_str[:-1]
-                        print('\b \b', end="", flush=True)
-            time.sleep(0.01)
-        
-        try:
-            choice = int(choice_str)
-            if 1 <= choice <= len(temp_items):
-                selected_items.append(temp_items[choice - 1])
-                selected_indices.append(temp_indices[choice - 1])
-            else:
-                print("Invalid selection!")
-                time.sleep(1)
-        except ValueError:
-            print("Invalid input!")
-            time.sleep(1)
-    
+        print("Arrows/WASD: move | Enter/Space: select/deselect | T: trade (needs 4) | Esc: cancel")
+
+    draw_trading_menu()
+    while True:
+        if msvcrt.kbhit():
+            key = msvcrt.getwch()
+            if key in ('\x00', '\xe0'):
+                code = msvcrt.getwch()
+                if code == 'H':
+                    cursor = (cursor - 1) % len(temp_items)
+                elif code == 'P':
+                    cursor = (cursor + 1) % len(temp_items)
+                elif code == 'K':
+                    cursor = (cursor - 1) % len(temp_items)
+                elif code == 'M':
+                    cursor = (cursor + 1) % len(temp_items)
+                draw_trading_menu()
+            elif key.lower() in ('w', 'k'):
+                cursor = (cursor - 1) % len(temp_items)
+                draw_trading_menu()
+            elif key.lower() in ('s', 'j'):
+                cursor = (cursor + 1) % len(temp_items)
+                draw_trading_menu()
+            elif key.lower() == 'a':
+                cursor = (cursor - 1) % len(temp_items)
+                draw_trading_menu()
+            elif key.lower() == 'd':
+                cursor = (cursor + 1) % len(temp_items)
+                draw_trading_menu()
+            elif key in ('\r', ' '):
+                inv_idx, item = temp_items[cursor]
+                if inv_idx in selected_set:
+                    selected_set.remove(inv_idx)
+                    selected_indices = [i for i in selected_indices if i != inv_idx]
+                elif len(selected_indices) < 4:
+                    selected_set.add(inv_idx)
+                    selected_indices.append(inv_idx)
+                draw_trading_menu()
+            elif key.lower() == 't' and len(selected_indices) == 4:
+                break
+            elif key == '\u001b':  # Esc cancels
+                redraw_flag[0] = True
+                return
+        time.sleep(0.02)
+
     # Perform the trade: determine rarity from selected items
+    selected_items = [player._item_inventory[i] for i in selected_indices if isinstance(player._item_inventory[i], Item)]
+    if len(selected_items) < 4:
+        redraw_flag[0] = True
+        return
     item_rarities = [item.rarity for item in selected_items]
     # Use the rarity of the first item as the trade rarity (they should all be temporary)
     trade_rarity = selected_items[0].rarity
@@ -1912,10 +1744,10 @@ def _open_market_trading(player, world_state, redraw_flag):
             player._item_inventory[idx] = "Empty"
     
     # Add the new permanent item
-    _add_item_to_inventory(player, permanent_item)
+    add_item_to_inventory(player, permanent_item)
     
     # Show trade result
-    _clear_console()
+    clear_console()
     print("=" * 60)
     print("TRADE SUCCESSFUL!")
     print("-" * 60)
@@ -1933,7 +1765,7 @@ def _open_market_trading(player, world_state, redraw_flag):
     redraw_flag[0] = True
 
 
-def _resolve_transition(structure, player_pos):
+def resolve_transition(structure, player_pos):
     y, x = player_pos
     neighbors = [
         (y - 1, x),
@@ -1967,12 +1799,12 @@ def _perform_transition(world_state, areas, destination_info, player_pos, redraw
         if player and entry_key != "next_floor":  # Don't check when advancing floors (already inside)
             active_pet = player.get_first_living_pet()
             if not active_pet:
-                _clear_console()
+                clear_console()
                 print("=" * 60)
                 print("DUNGEON ENTRANCE BLOCKED")
                 print("=" * 60)
                 print()
-                print("You need a healthy pet to enter the dungeon!")
+                print(get_text('ui', 'you_need_pet'))
                 print()
                 print("TIP: Visit the HOSPITAL in the city to heal your pets.")
                 print()
@@ -1992,7 +1824,7 @@ def _perform_transition(world_state, areas, destination_info, player_pos, redraw
         # advancing to next floor requires all enemies defeated
         if entry_key == "next_floor" and not dungeon.can_advance():
             # block transition until enemies are defeated
-            _clear_console()
+            clear_console()
             print("You cannot proceed to the next floor until all enemies are defeated.")
             time.sleep(1.0)
             redraw_flag[0] = True
@@ -2007,13 +1839,13 @@ def _perform_transition(world_state, areas, destination_info, player_pos, redraw
         new_structure = dungeon
     else:
         new_structure = areas[destination_name]
-    spawn_row, spawn_col = _find_spawn_cell(
+    spawn_row, spawn_col = find_spawn_cell(
         new_structure,
         new_structure.get_entry_spawn(entry_key),
     )
     new_structure._structure[spawn_row][spawn_col] = PLAYER_CHAR
 
-    _clear_console()
+    clear_console()
     player_pos[0] = spawn_row
     player_pos[1] = spawn_col
     world_state["structure"] = new_structure
@@ -2024,11 +1856,11 @@ def _perform_transition(world_state, areas, destination_info, player_pos, redraw
         ACTIVE_AREA = destination_name
     except Exception:
         pass
-    _place_npcs_on_map(world_state)
+    place_npcs_on_map(world_state)
     redraw_flag[0] = True
 
 
-def _find_spawn_cell(structure, preferred):
+def find_spawn_cell(structure, preferred):
     row = min(max(1, preferred[0]), structure.height - 2)
     col = min(max(1, preferred[1]), structure.width - 2)
     if structure.is_walkable(row, col):
@@ -2068,7 +1900,9 @@ def _open_inventory_screen(player: Player, inventory_flag, redraw_flag):
     ITEM_ROWS = 4  # Increased from 2 to 4 rows
     total_item_slots = ITEM_COLS * ITEM_ROWS
     
-    # Ensure inventory has enough slots
+    # Normalize inventory size: drop trailing empties beyond grid, then ensure capacity
+    while len(player._item_inventory) > total_item_slots and player._item_inventory[-1] == "Empty":
+        player._item_inventory.pop()
     while len(player._item_inventory) < total_item_slots:
         player._item_inventory.append("Empty")
     
@@ -2077,20 +1911,19 @@ def _open_inventory_screen(player: Player, inventory_flag, redraw_flag):
     def get_item_display_name(item):
         """Get a short display name for an item."""
         if isinstance(item, Item):
-            # Show item name with type symbol
-            type_symbol = "∞" if item.item_type == "permanent" else "⏳"
-            # Truncate name to fit
-            name = item.name[:12]
-            return f"{name} {type_symbol}"
+            # Show item name with type symbol (ASCII to keep widths stable)
+            type_symbol = "PERM" if item.item_type == "permanent" else "TEMP"
+            name = getattr(item, "name", None) or ""
+            return f"{name} {type_symbol}".strip() if name else str(item)
         else:
-            return str(item)
+            return str(item) if item is not None else ""
     
     def draw_inventory_with_cursor(cursor_pos):
-        _clear_console()
+        clear_console()
         
         # Display items grid with cursor
         print("=" * 90)
-        print("INVENTORY - ITEMS".center(90))
+        print(get_text('ui', 'inventory_header').center(90))
         print("=" * 90)
         
         SLOT_WIDTH = 15  # Fixed width for each slot
@@ -2113,7 +1946,7 @@ def _open_inventory_screen(player: Player, inventory_flag, redraw_flag):
                     else:
                         items_in_row.append(f" [{item_str}] ")
                 else:
-                    empty_str = "Empty".center(SLOT_WIDTH)
+                    empty_str = get_text('ui', 'inventory_empty').center(SLOT_WIDTH)
                     items_in_row.append(f" [{empty_str}] ")
             print("".join(items_in_row))
         
@@ -2127,7 +1960,7 @@ def _open_inventory_screen(player: Player, inventory_flag, redraw_flag):
                 print("-" * 90)
         
         print("\n" + "=" * 90)
-        print("PETS".center(90))
+        print(get_text('ui', 'inventory_pets').center(90))
         print("=" * 90)
         
         # Display pets - show up to 4 pets with Empty padding
@@ -2135,14 +1968,14 @@ def _open_inventory_screen(player: Player, inventory_flag, redraw_flag):
         display_pets = list(player._pet_inventory[:4])  # Get first 4 pets
         # Pad with Empty if needed
         while len(display_pets) < 4:
-            display_pets.append("Empty")
+            display_pets.append(get_text('ui', 'inventory_empty'))
         
         for idx, pet in enumerate(display_pets, 1):
             if isinstance(pet, PetSpirit):
                 status = f"HP:{pet.health}/{pet.max_health}"
                 print(f"  {idx}. {pet.name} ({pet.element} Lv.{pet.level}) - {status}")
-            elif pet == "Empty":
-                print(f"  {idx}. Empty")
+            elif pet == get_text('ui', 'inventory_empty') or pet == "Empty":
+                print(f"  {idx}. {get_text('ui', 'inventory_empty')}")
             else:
                 print(f"  {idx}. {pet}")
         
@@ -2151,7 +1984,7 @@ def _open_inventory_screen(player: Player, inventory_flag, redraw_flag):
         print(f"\n[Debug: {item_count} items in inventory, {len(player._item_inventory)} total slots]")
         
         print("\n" + "=" * 90)
-        print("Arrow Keys/WASD: Navigate | Enter: Use Item | Esc: Exit | 1-4: Pet stats")
+        print(get_text('ui', 'inventory_use_controls'))
         print("=" * 90)
 
     def show_pet_details_by_index(pet_idx: int):
@@ -2161,14 +1994,14 @@ def _open_inventory_screen(player: Player, inventory_flag, redraw_flag):
             return
         pet = player._pet_inventory[pet_idx - 1]  # Convert 1-based to 0-based index
         if not isinstance(pet, PetSpirit):
-            _clear_console()
+            clear_console()
             print("No pet in that slot.")
             time.sleep(0.8)
             draw_inventory_with_cursor(selected_idx)
             return
 
-        _clear_console()
-        print(_format_pet_details(pet))
+        clear_console()
+        print(format_pet_details(pet))
         print("\nPress any key to return...")
         while not msvcrt.kbhit():
             time.sleep(0.02)
@@ -2211,14 +2044,14 @@ def _open_inventory_screen(player: Player, inventory_flag, redraw_flag):
                 draw_inventory_with_cursor(selected_idx)
             elif key.isdigit():
                 # Allow quick pet stat view with number keys (1-4)
-                show_pet_details_by_index(int(key) - 1)
+                show_pet_details_by_index(int(key))
             elif key == '\r':  # Enter - use selected item
                 if 0 <= selected_idx < len(player._item_inventory):
                     item = player._item_inventory[selected_idx]
                     
                     if isinstance(item, Item):
                         if not getattr(item, 'is_usable', True):
-                            _clear_console()
+                            clear_console()
                             print("=" * 60)
                             print(f"CANNOT USE: {item.name}")
                             print("=" * 60)
@@ -2238,7 +2071,7 @@ def _open_inventory_screen(player: Player, inventory_flag, redraw_flag):
                                 player._item_inventory[selected_idx] = "Empty"
                                 
                                 # Show result
-                                _clear_console()
+                                clear_console()
                                 print("=" * 60)
                                 print(f"ITEM USED: {item.name}")
                                 print("=" * 60)
@@ -2251,18 +2084,18 @@ def _open_inventory_screen(player: Player, inventory_flag, redraw_flag):
                                 draw_inventory_with_cursor(selected_idx)
                         
                     elif item != "Empty":
-                        _clear_console()
+                        clear_console()
                         print(f"Cannot use: {item}")
                         time.sleep(1.0)
                         draw_inventory_with_cursor(selected_idx)
                     else:
-                        _clear_console()
-                        print("You need a living pet to use items!")
+                        clear_console()
+                        print(get_text('ui', 'need_living_pet'))
                         time.sleep(1.0)
                         draw_inventory_with_cursor(selected_idx)
         time.sleep(0.02)
 
-    _clear_console()
+    clear_console()
     inventory_flag[0] = False
     redraw_flag[0] = True
 
@@ -2419,20 +2252,20 @@ def _open_inventory_with_extra(player: Player, inventory_flag, redraw_flag, stru
 
     def show_pet_details(pet):
         if not isinstance(pet, PetSpirit):
-            _clear_console()
+            clear_console()
             print("No pet in this slot.")
             time.sleep(0.8)
             return
 
-        _clear_console()
-        print(_format_pet_details(pet))
+        clear_console()
+        print(format_pet_details(pet))
         print("\nPress any key to return...")
         while not msvcrt.kbhit():
             time.sleep(0.02)
         msvcrt.getwch()
 
     def draw_ui():
-        _clear_console()
+        clear_console()
 
         SLOT_WIDTH = 15
 
@@ -2453,11 +2286,13 @@ def _open_inventory_with_extra(player: Player, inventory_flag, redraw_flag, stru
                     is_cursor = (area == area_name and cursor_idx == idx)
                     is_selected = (selected is not None and selected[0] == area_name and selected[1] == idx)
                     if is_cursor:
-                        row_slots.append(f"▶[{label_disp}]◀")
+                        slot = f"▶[{label_disp}]◀"
                     elif is_selected:
-                        row_slots.append(f"*[{label_disp}]*")
+                        slot = f"*[{label_disp}]*"
                     else:
-                        row_slots.append(f" [{label_disp}] ")
+                        slot = f" [{label_disp}] "
+                    # Ensure consistent width for all slots
+                    row_slots.append(slot.ljust(len(f"▶[{' ' * SLOT_WIDTH}]◀")))
                 print("".join(row_slots))
             print()
 
@@ -2476,14 +2311,14 @@ def _open_inventory_with_extra(player: Player, inventory_flag, redraw_flag, stru
         if len(display_chest) < C_SLOTS:
             display_chest.extend(["Empty"] * (C_SLOTS - len(display_chest)))
 
-        render_grid("CHEST", display_chest, C_ROWS, C_COLS, "chest")
-        render_grid("ITEMS", display_player, P_ROWS, P_COLS, "items")
-        render_grid("PETS", display_pets, PET_ROWS, PET_COLS, "pets")
+        render_grid(get_text('ui', 'inventory_chest'), display_chest, C_ROWS, C_COLS, "chest")
+        render_grid(get_text('ui', 'inventory_items'), display_player, P_ROWS, P_COLS, "items")
+        render_grid(get_text('ui', 'inventory_pets'), display_pets, PET_ROWS, PET_COLS, "pets")
 
         if selected:
-            print(f"Selected: {selected[0]} slot {selected[1]}")
-        print("Navigate: arrows / WASD. Enter: select/swap. Esc: close.")
-        print("Press V on a pet slot to view its stats.")
+            print(f"{get_text('ui', 'inventory_selected')}: {selected[0]} slot {selected[1]}")
+        print(get_text('ui', 'inventory_controls'))
+        print(get_text('ui', 'inventory_press_v'))
         if status_msg:
             print(status_msg)
 
@@ -2556,6 +2391,17 @@ def _open_inventory_with_extra(player: Player, inventory_flag, redraw_flag, stru
                         # Perform the swap
                         set_item(sa, si, b_item)
                         set_item(ca, ci, a_item)
+                        
+                        # If a pet was just added to player inventory, apply passive items
+                        if ca == 'pets' and isinstance(a_item, PetSpirit):
+                            # A pet was just moved TO player inventory
+                            try:
+                                from Items import AllStatItem, Item
+                                for item in p._item_inventory:
+                                    if isinstance(item, Item) and isinstance(item, AllStatItem):
+                                        item.apply_to_pet(a_item)
+                            except Exception:
+                                pass
 
                         status_msg = ""
                         
@@ -2574,7 +2420,7 @@ def _open_inventory_with_extra(player: Player, inventory_flag, redraw_flag, stru
     # Persist pet inventory back to player, dropping placeholder slots
     p._pet_inventory = [pet for pet in working_pets if pet != "Empty"]
 
-    _clear_console()
+    clear_console()
     inventory_flag[0] = False
     redraw_flag[0] = True
 
@@ -2630,7 +2476,7 @@ def _redraw_npcs(structure, npcs):
     sys.stdout.flush()
 
 
-def _load_game(path, areas):
+def load_game(path, areas):
     
     """Load game state from JSON file. Returns (player, world_state) or (None, None)."""
     if not os.path.exists(path):
@@ -2648,14 +2494,24 @@ def _load_game(path, areas):
         player._item_inventory = []
         for item_data in pinfo.get('items', []):
             if isinstance(item_data, dict) and item_data.get('_type') == 'Item':
-                item = Item(
-                    name=item_data['name'],
-                    item_type=item_data['item_type'],
-                    stat=item_data['stat'],
-                    power=item_data['power'],
-                    description=item_data['description'],
-                    rarity=item_data.get('rarity', 'Common')
-                )
+                # Check if this is an AllStatItem
+                if item_data.get('stat') == 'all':
+                    from Items import AllStatItem
+                    item = AllStatItem(
+                        name=item_data['name'],
+                        power=item_data['power'],
+                        description=item_data['description'],
+                        rarity=item_data.get('rarity', 'Epic')
+                    )
+                else:
+                    item = Item(
+                        name=item_data['name'],
+                        item_type=item_data['item_type'],
+                        stat=item_data['stat'],
+                        power=item_data['power'],
+                        description=item_data['description'],
+                        rarity=item_data.get('rarity', 'Common')
+                    )
                 player._item_inventory.append(item)
             else:
                 player._item_inventory.append(str(item_data))
@@ -2705,6 +2561,12 @@ def _load_game(path, areas):
             else:
                 player._pet_inventory.append(str(pd))
 
+        # Apply any AllStatItems (passive fire station items) to all loaded pets
+        from Items import AllStatItem
+        for item in player._item_inventory:
+            if isinstance(item, AllStatItem):
+                item.apply_to_all_pets(player)
+
         winfo = data.get('world', {})
         area_name = winfo.get('area', 'home')
         dungeon_floor = winfo.get('dungeon_floor', 1)
@@ -2720,9 +2582,9 @@ def _load_game(path, areas):
         # Determine spawn
         if isinstance(pos, list) and len(pos) == 2 and all(isinstance(x, int) for x in pos):
             spawn_row, spawn_col = pos
-            spawn_row, spawn_col = _find_spawn_cell(structure, (spawn_row, spawn_col))
+            spawn_row, spawn_col = find_spawn_cell(structure, (spawn_row, spawn_col))
         else:
-            spawn_row, spawn_col = _find_spawn_cell(structure, structure.get_spawn_position())
+            spawn_row, spawn_col = find_spawn_cell(structure, structure.get_spawn_position())
 
         world_state = {
             'name': area_name,
@@ -2744,13 +2606,13 @@ def _load_game(path, areas):
                 for p in player._pet_inventory
             )
             if not water_pet_exists:
-                water_pet = _create_water_pet()
+                water_pet = create_water_pet()
                 player.add_pet(water_pet)
 
         return player, world_state
     except Exception:
         return None, None
-def _save_game(path, player: Player, world_state: dict):
+def save_game(path, player: Player, world_state: dict):
     """Serialize minimal game state to a JSON file."""
     from PetSpirit import PetSpirit, Card
 
@@ -2819,7 +2681,7 @@ def _save_game(path, player: Player, world_state: dict):
         json.dump(data, f, ensure_ascii=False, indent=2)
 
 
-def _prompt_exit_menu(player: Player, world_state: dict):
+def prompt_exit_menu(player: Player, world_state: dict):
     """Blocking exit menu: Continue, Save & Exit, Exit."""
     import msvcrt
 
@@ -2827,7 +2689,7 @@ def _prompt_exit_menu(player: Player, world_state: dict):
     idx = 0
 
     def draw():
-        _clear_console()
+        clear_console()
         print("Exit Menu")
         print("=" * 20)
         print(f"Area: {world_state.get('name')} | Floor: {world_state.get('dungeon_floor')}")
@@ -2867,14 +2729,14 @@ def _prompt_exit_menu(player: Player, world_state: dict):
         time.sleep(0.02)
 
 
-def _prompt_start_menu(save_exists: bool):
+def prompt_start_menu(save_exists: bool):
     """Startup menu offering New Game, Load Game (if present), Exit."""
     import msvcrt
     options = ['New Game'] + (['Load Game'] if save_exists else []) + ['Exit']
     idx = 0
 
     def draw():
-        _clear_console()
+        clear_console()
         print(get_text('ui', 'welcome_header'))
         print('=' * 20)
         for i, opt in enumerate(options):
@@ -2905,7 +2767,7 @@ def _prompt_start_menu(save_exists: bool):
         time.sleep(0.02)
 
 
-def _prompt_language_menu():
+def prompt_language_menu():
     """Prompt the user to select a language for a new world."""
     import msvcrt
     langs = ['English', 'Deutsch']
@@ -2913,7 +2775,7 @@ def _prompt_language_menu():
     idx = 0
 
     def draw():
-        _clear_console()
+        clear_console()
         print('Select Language')
         print('=' * 20)
         for i, name in enumerate(langs):
@@ -2964,7 +2826,7 @@ def _play_story_intro(world_state):
         if line is None:
             break
 
-        _clear_console()
+        clear_console()
         print("=" * 60)
         print(title)
         print("=" * 60)
@@ -2982,8 +2844,50 @@ def _play_story_intro(world_state):
     world_state['intro_played'] = True
 
 
+def _play_story_ending(world_state):
+    """Play the ending story lines after final boss. Step on Enter."""
+    import msvcrt
+
+    lang = world_state.get('language', 'en')
+    title = "Epilogue" if lang == 'en' else "Epilog"
+    prompt = get_text('ui', 'press_enter') if ('ui', 'press_enter') else "Press Enter to continue..."
+
+    part = 0
+    while True:
+        key = (lang, 'story', 'end', part, 'start')
+        line = Translations.get(key)
+        if line is None:
+            break
+
+        clear_console()
+        print("=" * 60)
+        print(title)
+        print("=" * 60)
+        print()
+        print(line)
+        print()
+        print(prompt)
+
+        # Wait specifically for Enter key (\r)
+        while True:
+            if msvcrt.kbhit():
+                ch = msvcrt.getwch()
+                if ch == '\r':
+                    break
+            time.sleep(0.02)
+
+        part += 1
+
+    clear_console()
+    print("=" * 60)
+    print(title)
+    print("=" * 60)
+    print()
+    print(get_text('ui', 'goodbye'))
+
+
 if __name__ == "__main__":
-    _clear_console()
+    clear_console()
     # NPC blink state
     global NPC_BLINK_ON
     NPC_BLINK_ON = False
@@ -3019,9 +2923,9 @@ if __name__ == "__main__":
     }
 
     
-    start_choice = _prompt_start_menu(os.path.exists('savegame.json'))
+    start_choice = prompt_start_menu(os.path.exists('savegame.json'))
     if start_choice == 'exit':
-        _clear_console()
+        clear_console()
         print(get_text('ui', 'goodbye'))
         sys.stdout.flush()
         raise SystemExit(0)
@@ -3029,7 +2933,7 @@ if __name__ == "__main__":
     player = None
     world_state = None
     if start_choice == 'load_game':
-        player, world_state = _load_game('savegame.json', areas)
+        player, world_state = load_game('savegame.json', areas)
         if player is None or world_state is None:
             print(get_text('ui', 'load_failed'))
             time.sleep(1.0)
@@ -3052,7 +2956,7 @@ if __name__ == "__main__":
             "water_pet_caught": False,
         }
         # Prompt for language selection on new game
-        chosen_lang = _prompt_language_menu()
+        chosen_lang = prompt_language_menu()
         world_state["language"] = chosen_lang
         if not world_state.get("intro_played"):
             _play_story_intro(world_state)
@@ -3061,7 +2965,7 @@ if __name__ == "__main__":
 
     # Place player marker and position
     if not world_state["player_pos"]:
-        spawn_row, spawn_col = _find_spawn_cell(
+        spawn_row, spawn_col = find_spawn_cell(
             world_state["structure"],
             world_state["structure"].get_spawn_position(),
         )
@@ -3071,7 +2975,7 @@ if __name__ == "__main__":
     world_state["structure"]._structure[spawn_row][spawn_col] = PLAYER_CHAR
     player_pos = world_state["player_pos"]
     # Place any NPCs for the current area
-    _place_npcs_on_map(world_state)
+    place_npcs_on_map(world_state)
 
     running = [True]
     inventory_open = [False]
@@ -3122,13 +3026,13 @@ if __name__ == "__main__":
 
             active_map = world_state["structure"]
             # ensure NPCs remain visible after redraws
-            _place_npcs_on_map(world_state)
+            place_npcs_on_map(world_state)
             # Move NPCs at an interval
             mv_last = world_state.get('npc_move_last', 0.0)
             mv_interval = world_state.get('npc_move_interval', 0.8)
             if time.time() - mv_last >= mv_interval:
                 with render_lock:
-                    _move_npcs(world_state, player_pos)
+                    move_npcs(world_state, player_pos)
                     world_state['npc_move_last'] = time.time()
             
             # Move enemies toward player in dungeon
@@ -3142,6 +3046,10 @@ if __name__ == "__main__":
                         if enemy:
                             active_pet = player.get_first_living_pet()
                             if active_pet:
+                                # Allow player to select which pet to use before battle
+                                world_state["in_menu"] = True
+                                active_pet = _select_battle_pet(player, active_pet, world_state)
+                                world_state["in_menu"] = False
                                 
                                 _set_battle_mode(world_state, True)
                                 player_allies = [pet for pet in player.get_pets() if pet is not active_pet]
@@ -3149,53 +3057,67 @@ if __name__ == "__main__":
                                 if battle_won:
                                     active_map.mark_enemy_defeated(enemy_coord)
                                     needs_redraw[0] = True
-                                    _clear_console()
+                                    clear_console()
                                     print(f"{enemy.name} defeated! Remaining enemies: {active_map.enemies_remaining}")
                                     
                                     # Check for item drop
                                     dungeon_floor = world_state.get('dungeon_floor', 1)
                                     dropped_item = generate_random_item(dungeon_floor)
                                     if dropped_item:
-                                        _add_item_to_inventory(player, dropped_item)
+                                        add_item_to_inventory(player, dropped_item)
                                         print(f"\n💎 {enemy.name} dropped: {dropped_item}")
                                         print(f"   {dropped_item.description}")
                                     
                                     time.sleep(1.5)
                                 else:
-                                    _clear_console()
-                                    print(f"{active_pet.name} was defeated. Retreating to the city gate.")
+                                    clear_console()
+                                    print(f"{active_pet.name} was defeated.")
                                     time.sleep(1.0)
                                     
-                                    # Show tutorial message on first defeat
-                                    if not world_state.get("first_defeat_shown", False):
-                                        _clear_console()
-                                        print("=" * 50)
-                                        print("DEFEAT - TUTORIAL")
-                                        print("=" * 50)
-                                        print()
-                                        print("Your pet has been defeated in battle!")
-                                        print()
-                                        print("TIP: You can heal your pets at the HOSPITAL in the city.")
-                                        print("     Walk inside the hospital and press 'E' near the")
-                                        print("     medical cross (+) to heal your pets for FREE!")
-                                        print()
-                                        print("=" * 50)
-                                        print("\nPress any key to continue...")
-                                        import msvcrt
-                                        while not msvcrt.kbhit():
-                                            time.sleep(0.02)
-                                        msvcrt.getwch()
-                                        world_state["first_defeat_shown"] = True
-                                    
-                                    active_map.restore_cell(player_pos[0], player_pos[1])
-                                    _perform_transition(
-                                        world_state,
-                                        areas,
-                                        ("city", "city_dungeon_east"),
-                                        player_pos,
-                                        needs_redraw,
-                                        player,
-                                    )
+                                    # Check if player has any other living pets
+                                    remaining_pets = [p for p in player.get_pets() if p.is_alive()]
+                                    if not remaining_pets:
+                                        # No more living pets - exit dungeon
+                                        print("All your pets have been defeated!")
+                                        print("Retreating to the city gate...")
+                                        time.sleep(1.0)
+                                        
+                                        # Show tutorial message on first defeat
+                                        if not world_state.get("first_defeat_shown", False):
+                                            clear_console()
+                                            print("=" * 50)
+                                            print("DEFEAT - TUTORIAL")
+                                            print("=" * 50)
+                                            print()
+                                            print("Your pet has been defeated in battle!")
+                                            print()
+                                            print("TIP: You can heal your pets at the HOSPITAL in the city.")
+                                            print("     Walk inside the hospital and press 'E' near the")
+                                            print("     medical cross (+) to heal your pets for FREE!")
+                                            print()
+                                            print("=" * 50)
+                                            print("\nPress any key to continue...")
+                                            import msvcrt
+                                            while not msvcrt.kbhit():
+                                                time.sleep(0.02)
+                                            msvcrt.getwch()
+                                            world_state["first_defeat_shown"] = True
+                                        
+                                        active_map.restore_cell(player_pos[0], player_pos[1])
+                                        _perform_transition(
+                                            world_state,
+                                            areas,
+                                            ("city", "city_dungeon_east"),
+                                            player_pos,
+                                            needs_redraw,
+                                            player,
+                                        )
+                                    else:
+                                        # Player has other living pets - stay in dungeon
+                                        print(f"You have {len(remaining_pets)} pet(s) remaining.")
+                                        print("Choose another pet to continue fighting...")
+                                        time.sleep(1.5)
+                                        needs_redraw[0] = True
                                 _set_battle_mode(world_state, False)
                         needs_redraw[0] = True
 
@@ -3222,7 +3144,7 @@ if __name__ == "__main__":
             listener.join(timeout=0.25)
         except Exception:
             pass
-        _clear_console()
+        clear_console()
         print("Thanks for playing!")
         sys.stdout.flush()
 

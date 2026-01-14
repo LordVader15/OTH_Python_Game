@@ -3,8 +3,24 @@
     "name": "Player One",
     "score": 0,
     "items": [
-      "Empty",
-      "Empty",
+      {
+        "_type": "Item",
+        "name": "Beidl Festival Memory",
+        "item_type": "permanent",
+        "stat": "all",
+        "power": 5,
+        "description": "A cherished memory of the town festival. Boosts all stats of all pets by 5.",
+        "rarity": "Epic"
+      },
+      {
+        "_type": "Item",
+        "name": "Liebenstein Festival Memory",
+        "item_type": "permanent",
+        "stat": "all",
+        "power": 5,
+        "description": "A cherished memory of the village festival. Boosts all stats of all pets by 5.",
+        "rarity": "Epic"
+      },
       "Empty",
       "Empty",
       "Empty",
@@ -29,52 +45,99 @@
         "name": "Ember",
         "element": "Fire",
         "level": 1,
-        "health": 1000,
-        "max_health": 1000,
-        "shield": 1000,
-        "max_shield": 1000,
-        "attack_damage": 1000,
-        "defense_power": 5,
+        "health": 1100,
+        "max_health": 1100,
+        "shield": 0,
+        "max_shield": 100,
+        "attack_damage": 2000,
+        "defense_power": 15,
         "cards": {
           "attack": {
             "name": "Flame Strike",
             "type": "attack",
             "power": 0,
-            "description": "Uses 10 ATK damage"
+            "description": "",
+            "effect": null
           },
           "defense": {
             "name": "Flame Shield",
             "type": "defense",
             "power": 15,
-            "description": "Protect with fire aura"
+            "description": "Protect with fire aura",
+            "effect": null
           },
           "heal": {
             "name": "Warm Embrace",
             "type": "heal",
             "power": 20,
-            "description": "Heal with warmth"
+            "description": "Heal with warmth",
+            "effect": null
           },
           "special": {
             "name": "Inferno",
             "type": "special",
             "power": 40,
-            "description": "Unleash all flames"
+            "description": "Unleash all flames",
+            "effect": null
           }
         }
       },
-      "Empty",
-      "Empty",
-      "Empty"
-    ]
+      {
+        "name": "Droplet",
+        "element": "Water",
+        "level": 1,
+        "health": 120,
+        "max_health": 120,
+        "shield": 0,
+        "max_shield": 25,
+        "attack_damage": 18,
+        "defense_power": 18,
+        "cards": {
+          "attack": {
+            "name": "Tide Jab",
+            "type": "attack",
+            "power": 0,
+            "description": "A quick splash that uses the pet's ATK.",
+            "effect": null
+          },
+          "defense": {
+            "name": "Water Shielding",
+            "type": "defense",
+            "power": 16,
+            "description": "Wraps the pet in water, adding shield and a defense boost.",
+            "effect": "defense_shield"
+          },
+          "heal": {
+            "name": "Water Cleanse",
+            "type": "heal",
+            "power": 10,
+            "description": "Cleanses negative effects and restores a bit of health.",
+            "effect": "cleanse"
+          },
+          "special": {
+            "name": "Water Healing",
+            "type": "special",
+            "power": 24,
+            "description": "Heals itself greatly and nearby pets. Cooldown 3 turns.",
+            "effect": "team_heal"
+          }
+        }
+      }
+    ],
+    "quests": {
+      "active_quest": null,
+      "completed_quests": []
+    }
   },
   "world": {
     "area": "city",
     "dungeon_floor": 1,
     "player_pos": [
-      16,
-      12
+      14,
+      82
     ],
     "language": "en",
-    "intro_played": true
+    "intro_played": true,
+    "water_pet_caught": true
   }
 }

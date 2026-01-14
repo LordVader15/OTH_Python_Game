@@ -36,10 +36,68 @@ class Item:
         self.rarity = rarity
         self.is_usable = True  # Can be used in inventory
     
+    def apply_to_pet(self, pet):
+        """
+        Apply this item's effect to a pet.
+        
+        Args:
+            pet: The PetSpirit to apply the effect to
+            
+        Returns:
+            A string describing what happened
+        """
+        try:
+            if not pet:
+                return "Error: No pet provided"
+            if not hasattr(pet, self.stat):
+                return f"Error: Pet does not have attribute {self.stat}"
+            if self.stat not in self.UPGRADEABLE_STATS:
+                return f"Invalid stat: {self.stat}"
+            
+            if self.item_type == "permanent":
+                return self._apply_permanent(pet)
+            else:
+                return self._apply_temporary(pet)
+        except Exception as e:
+            return f"Error applying item: {str(e)}"
+    
+    def _apply_permanent(self, pet):
+        """Apply permanent stat increase."""
+        try:
+            current_value = getattr(pet, self.stat, 0)
+            new_value = current_value + self.power
+            setattr(pet, self.stat, new_value)
+            
+            # If max_health increased, also increase current health
+            if self.stat == "max_health":
+                pet.health = min(pet.health + self.power, pet.max_health)
+            
+            stat_name = self.stat.replace("_", " ").title()
+            return f"{pet.name} gained +{self.power} {stat_name}!"
+        except Exception as e:
+            return f"Error: Could not apply item - {str(e)}"
+    
+    def _apply_temporary(self, pet):
+        """Apply temporary stat buff."""
+        try:
+            if not hasattr(pet, 'temporary_buffs'):
+                pet.temporary_buffs = {}
+            
+            current_value = getattr(pet, self.stat, 0)
+            new_value = current_value + self.power
+            setattr(pet, self.stat, new_value)
+            
+            pet.temporary_buffs[self.stat] = self.power
+            
+            stat_name = self.stat.replace("_", " ").title()
+            return f"{pet.name} temporarily gained +{self.power} {stat_name} (until defeat)!"
+        except Exception as e:
+            return f"Error: Could not apply item - {str(e)}"
+    
     def __str__(self):
         """Return a string representation of the item."""
         stat_display = self.stat.replace("_", " ").title()
-        type_symbol = "∞" if self.item_type == "permanent" else "⏳"
+        type_symbol = "PERM" if self.item_type == "permanent" else "TEMP"
         return f"[{self.rarity}] {self.name} {type_symbol} +{self.power} {stat_display}"
 
 
@@ -217,11 +275,11 @@ class AllStatItem(Item):
         return results
     
     def __str__(self):
-        return f"[{self.rarity}] {self.name} ∞ +{self.power} ALL STATS"
+        return f"[{self.rarity}] {self.name} PERM +{self.power} ALL STATS"
     
     def apply_to_pet(self, pet):
         """
-        Apply this item's effect to a pet.
+        Apply this item's effect to a single pet (all stats).
         
         Args:
             pet: The PetSpirit to apply the effect to
@@ -229,50 +287,66 @@ class AllStatItem(Item):
         Returns:
             A string describing what happened
         """
-        if self.stat not in self.UPGRADEABLE_STATS:
-            return f"Invalid stat: {self.stat}"
-        
-        if self.item_type == "permanent":
-            return self._apply_permanent(pet)
-        elif self.item_type == "temporary":
-            return self._apply_temporary(pet)
-        else:
-            return "Unknown item type"
+        try:
+            if not pet or pet == "Empty":
+                return "Error: No pet provided"
+            if not hasattr(pet, 'max_health'):
+                return "Error: Invalid pet"
+            
+            # Apply all stats to this single pet
+            for stat in self.UPGRADEABLE_STATS:
+                current_value = getattr(pet, stat, 0)
+                new_value = current_value + self.power
+                setattr(pet, stat, new_value)
+                
+                # If max_health increased, also increase current health
+                if stat == "max_health":
+                    pet.health = min(pet.health + self.power, pet.max_health)
+            
+            return f"{pet.name}: All stats +{self.power}!"
+        except Exception as e:
+            return f"Error applying item: {str(e)}"
     
     def _apply_permanent(self, pet):
         """Apply a permanent stat increase to a pet."""
-        current_value = getattr(pet, self.stat, 0)
-        new_value = current_value + self.power
-        setattr(pet, self.stat, new_value)
-        
-        # If max_health increased, also increase current health
-        if self.stat == "max_health":
-            pet.health = min(pet.health + self.power, pet.max_health)
-        
-        stat_display = self.stat.replace("_", " ").title()
-        return f"{pet.name}'s {stat_display} permanently increased by {self.power}! ({current_value} → {new_value})"
+        try:
+            current_value = getattr(pet, self.stat, 0)
+            new_value = current_value + self.power
+            setattr(pet, self.stat, new_value)
+            
+            # If max_health increased, also increase current health
+            if self.stat == "max_health":
+                pet.health = min(pet.health + self.power, pet.max_health)
+            
+            stat_display = self.stat.replace("_", " ").title()
+            return f"{pet.name}'s {stat_display} permanently increased by {self.power}! ({current_value} → {new_value})"
+        except Exception as e:
+            return f"Error applying permanent buff: {str(e)}"
     
     def _apply_temporary(self, pet):
         """Apply a temporary stat buff to a pet."""
-        # Store temporary buffs on the pet
-        if not hasattr(pet, 'temporary_buffs'):
-            pet.temporary_buffs = {}
-        
-        # Add or update the buff
-        current_buff = pet.temporary_buffs.get(self.stat, 0)
-        pet.temporary_buffs[self.stat] = current_buff + self.power
-        
-        # Apply the buff immediately
-        current_value = getattr(pet, self.stat, 0)
-        new_value = current_value + self.power
-        setattr(pet, self.stat, new_value)
-        
-        stat_display = self.stat.replace("_", " ").title()
-        return f"{pet.name}'s {stat_display} temporarily increased by {self.power}! ({current_value} → {new_value})"
+        try:
+            # Store temporary buffs on the pet
+            if not hasattr(pet, 'temporary_buffs'):
+                pet.temporary_buffs = {}
+            
+            # Add or update the buff
+            current_buff = pet.temporary_buffs.get(self.stat, 0)
+            pet.temporary_buffs[self.stat] = current_buff + self.power
+            
+            # Apply the buff immediately
+            current_value = getattr(pet, self.stat, 0)
+            new_value = current_value + self.power
+            setattr(pet, self.stat, new_value)
+            
+            stat_display = self.stat.replace("_", " ").title()
+            return f"{pet.name}'s {stat_display} temporarily increased by {self.power}! ({current_value} → {new_value})"
+        except Exception as e:
+            return f"Error applying temporary buff: {str(e)}"
     
     def __str__(self):
         stat_display = self.stat.replace("_", " ").title()
-        type_symbol = "∞" if self.item_type == "permanent" else "⏳"
+        type_symbol = "PERM" if self.item_type == "permanent" else "TEMP"
         return f"[{self.rarity}] {self.name} {type_symbol} +{self.power} {stat_display}"
 
 

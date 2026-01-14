@@ -450,9 +450,65 @@ Read [](file:///c%3A/Users/marlo/OneDrive/Desktop/Github/OTH_Python_Game/main.py
 
 ---
 
-_**User (2026-01-12 14:37Z)**_
+_**User (2026-01-12 14:38Z)**_
 
 @agent Try Again
+
+---
+
+_**Agent (model copilot/auto)**_
+
+<tool-use data-tool-type="read" data-tool-name="copilot_readFile">
+<details>
+<summary>Tool use: **copilot_readFile** • Reading [](file:///c%3A/Users/marlo/OneDrive/Desktop/Github/OTH_Python_Game/main.py#1800-1800), lines 1800 to 1920</summary>
+
+
+Read [](file:///c%3A/Users/marlo/OneDrive/Desktop/Github/OTH_Python_Game/main.py#1800-1800), lines 1800 to 1920
+
+</details>
+</tool-use>
+
+---
+
+Now I'll create a summary of the changes:
+
+Added a meaningful functionality to the library! Here's what I changed:
+
+## Changes Made:
+
+### 1. **[Rooms.py](file:///c:/Users/marlo/OneDrive/Desktop/Github/OTH_Python_Game/Rooms.py#L188-L216)** - Added Study Station
+- Modified the `LibraryRoom._build_structure()` method to include a study desk marker (`B`) in the center of the room
+- Stored the desk position as `self.study_station = (desk_row, desk_col)` for interaction detection
+
+### 2. **[main.py](file:///c:/Users/marlo/OneDrive/Desktop/Github/OTH_Python_Game/main.py#L1025-L1122)** - Created Library Study Menu
+- Added `_open_library_study_menu(player, world_state)` function that:
+  - Allows players to consume usable items while studying at the library desk
+  - Grants a **+25% knowledge bonus** on top of the item's normal effect
+  - Requires selecting both an item and a pet to receive the bonus
+  - Properly handles both permanent and temporary items with the enhanced bonus
+  - Removes the consumed item from inventory after use
+
+### 3. **[main.py](file:///c:/Users/marlo/OneDrive/Desktop/Github/OTH_Python_Game/main.py#L1320-L1336)** - Added Interaction Detection
+- Modified the key listener's 'E' key handler to detect when players are near the study desk
+- When within 1 cell of the desk (`B` marker), pressing 'E' opens the library study menu
+- Similar proximity-based interaction pattern as the hospital healing cross
+
+## How It Works:
+1. Player enters the library in the city
+2. Player walks near the study desk (marked with `B` in the center of the room)
+3. Player presses `E` to interact with the desk
+4. Player selects an item from their usable inventory
+5. Player selects a pet to receive the study bonus
+6. The item effect is applied **plus** an additional 25% bonus to the relevant stat
+7. The item is consumed and the pet is strengthened
+
+This gives the library a meaningful gameplay purpose: it's an enhancement station where items become more valuable when used, incentivizing players to save items for the library visit rather than consuming them immediately during dungeon runs!
+
+---
+
+_**User (2026-01-12 17:28Z)**_
+
+Following things have to be adressed:
 
 ---
 

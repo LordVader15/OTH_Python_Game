@@ -200,7 +200,8 @@ class Basement(Structure):
             # Create the first fire spirit pet for the player
             fire_spirit = PetSpirit("Ember", "Fire", level=1, health=100, ad=10, defense_power=5)
             # Add basic cards to the fire spirit
-            fire_spirit.add_card("attack", Card("Flame Strike", "attack", 0, "Uses 10 ATK damage"))
+            # Removed awkward extra description text from Flame Strike
+            fire_spirit.add_card("attack", Card("Flame Strike", "attack", 0, ""))
             fire_spirit.add_card("defense", Card("Flame Shield", "defense", 15, "Protect with fire aura"))
             fire_spirit.add_card("heal", Card("Warm Embrace", "heal", 20, "Heal with warmth"))
             fire_spirit.add_card("special", Card("Inferno", "special", 40, "Unleash all flames"))
@@ -418,7 +419,10 @@ class City(Structure):
         spot_col = (harbor_left + harbor_right) // 2
         structure[pier_row][spot_col] = "⌖"
         self.harbor_spot = (pier_row, spot_col)
-        self._write_text(structure, pier_row - 1, max(2, spot_col - 3), "HARBOR", 10)
+        # Center HARBOR text above the pier
+        harbor_text = "HARBOR"
+        harbor_col = max(2, spot_col - len(harbor_text) // 2)
+        self._write_text(structure, pier_row - 2, harbor_col, harbor_text, 10)
         self._connect_vertical_path(
             structure,
             walkway_lower,
@@ -574,6 +578,11 @@ class City(Structure):
         )
         self.register_entry_point(
             "city_dungeon_east",
+            (dungeon_row, self.width - 2),
+        )
+        # Also support returning from west-side dungeon exit (left portal inside dungeon)
+        self.register_entry_point(
+            "city_dungeon_west",
             (dungeon_row, self.width - 2),
         )
 

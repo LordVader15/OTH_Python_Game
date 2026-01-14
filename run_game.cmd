@@ -11,7 +11,7 @@ py -3.14 -V >nul 2>&1
 if errorlevel 1 goto missingPython
 
 echo Launching the OTH console game with Python 3.14...
-py -3.14 main.py
+py -3.14 spiel.py
 
 rem Keep the window open after execution
 pause

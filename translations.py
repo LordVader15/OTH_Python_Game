@@ -24,6 +24,7 @@ Translations = {
     ('en', 'npc', 'OldMan', 0, 'start'): "Ah, a fresh face! Welcome to the city.",
     ('en', 'npc', 'OldMan', 1, 'start'): "If you seek adventure, the dungeon lies east.",
     ('en', 'npc', 'OldMan', 2, 'start'): "Mind your spirits—heal them at the hospital.",
+    ('en', 'npc', 'OldMan', 3, 'start'): "And remeber you can go sleeping and awake again if you press Q if you get what I mean...",
     ('en', 'npc', 'OldMan', 0, 'in_progress'): "Still at it? Keep your wits sharp.",
     ('en', 'npc', 'OldMan', 1, 'in_progress'): "Shields regenerate after a while—use that wisely.",
     ('en', 'npc', 'OldMan', 2, 'in_progress'): "Special strikes ignore defenses—save them for tough foes.",
@@ -32,13 +33,14 @@ Translations = {
     ('de', 'npc', 'OldMan', 0, 'start'): "Ah, ein neues Gesicht! Willkommen in der Stadt.",
     ('de', 'npc', 'OldMan', 1, 'start'): "Wenn du Abenteuer suchst, der Dungeon liegt im Osten.",
     ('de', 'npc', 'OldMan', 2, 'start'): "Achte auf deine Geister — heile sie im Krankenhaus.",
+    ('de', 'npc', 'OldMan', 3, 'start'): "Und denk dran, du kannst schlafen gehen und wieder aufwachen, wenn du Q drückst, wenn du verstehst, was ich meine...",
     ('de', 'npc', 'OldMan', 0, 'in_progress'): "Noch dabei? Bleib wachsam.",
     ('de', 'npc', 'OldMan', 1, 'in_progress'): "Schilde regenerieren sich nach einiger Zeit — nutze das klug.",
     ('de', 'npc', 'OldMan', 2, 'in_progress'): "Spezialangriffe ignorieren Verteidigung — heb sie für harte Gegner auf.",
     ('de', 'npc', 'OldMan', 0, 'complete'): "Du bist weit gekommen. Die Stadt ist sicherer dank dir.",
 
     # Story examples 
-    ('en', 'story', 'intro', 0, 'start'): "Damm have I been hit by a truck??? Where am I?",
+    ('en', 'story', 'intro', 0, 'start'): "Damn have I been hit by a truck??? Where am I?",
     ('en', 'story', 'intro', 1, 'start'): "This feels a bit different than usual... ",
     ('en', 'story', 'intro', 2, 'start'): "Wait why do I feel stuck in something like a Console? Have I been reborn?",
     ('en', 'story', 'intro', 3, 'start'): "This seems to be some kind of... game? Maybe I can find out more by exploring this World.",
@@ -75,7 +77,7 @@ Translations = {
     ('de', 'npc', 'Mother', 1, 'start'): "Wenn du rausgehst, bleib sicher und nimm Gegenstände mit.",
     ('de', 'npc', 'Mother', 2, 'start'): "Im Krankenhaus wird kostenlos geheilt; zögere nicht hinzugehen.",
     ('de', 'npc', 'Mother', 0, 'in_progress'): "Schau im Keller nach, wenn du es noch nicht getan hast. Hol dir deinen Geist und lege ihn in den Haustier-Slot.",
-    ('de', 'npc', 'Mother', 0, 'complete'): "Jetzt, wo du deinen Geist hast, kannst du vielleicht in die Stadt gehen, in den Dungeon oder du kannst in die Feuerwache schauen.",
+    ('de', 'npc', 'Mother', 0, 'complete'): "Jetzt, wo du deinen Geist hast, kannst du vielleicht in die Stadt gehen, in den Dungeon oder du kannst in die Feuerwache schauen. Oder du gehst im Hafen angeln.",
     ('de', 'npc', 'Mother', 1, 'complete'): "Dort solltest du Sam finden, der dir weiterhelfen kann.",
 
     ('en', 'npc', 'Sam', 0, 'start'): "Hey there! ",
@@ -179,6 +181,8 @@ Translations = {
     ('de', 'ui', 'defeat_tip3', 0, 'start'): "     medizinischen Kreuzes (+), um deine Haustiere KOSTENLOS zu heilen!",
     ('en', 'ui', 'press_any_key', 0, 'start'): "Press any key to continue...",
     ('de', 'ui', 'press_any_key', 0, 'start'): "Drücke eine beliebige Taste zum Fortfahren...",
+    ('en', 'ui', 'press_enter', 0, 'start'): "Press Enter to continue...",
+    ('de', 'ui', 'press_enter', 0, 'start'): "Drücke Enter zum Fortfahren...",
     
     # Hospital UI
     ('en', 'ui', 'hospital_header', 0, 'start'): "Hospital Healing",
@@ -193,6 +197,14 @@ Translations = {
     ('de', 'ui', 'hospital_controls', 0, 'start'): "Pfeiltasten/W/S zum Navigieren, Enter zum Heilen, ESC zum Abbrechen",
     ('en', 'ui', 'hospital_healed', 0, 'start'): "{} has been fully healed!",
     ('de', 'ui', 'hospital_healed', 0, 'start'): "{} wurde vollständig geheilt!",
+    ('en', 'ui', 'hospital_full_hp', 0, 'start'): "Full HP",
+    ('de', 'ui', 'hospital_full_hp', 0, 'start'): "Volle Gesundheit",
+    ('en', 'ui', 'hospital_already_full', 0, 'start'): "This pet is already at full health.",
+    ('de', 'ui', 'hospital_already_full', 0, 'start'): "Dieses Haustier hat bereits volle Gesundheit.",
+    ('en', 'ui', 'hospital_will_heal', 0, 'start'): "This pet will gain {} HP.",
+    ('de', 'ui', 'hospital_will_heal', 0, 'start'): "Dieses Haustier wird {} HP gewinnen.",
+    ('en', 'ui', 'hospital_pet_full', 0, 'start'): "{} is already at full health!",
+    ('de', 'ui', 'hospital_pet_full', 0, 'start'): "{} hat bereits volle Gesundheit!",
     
     # Battle pet selection
     ('en', 'ui', 'select_battle_pet', 0, 'start'): "SELECT BATTLE PET",
@@ -248,6 +260,56 @@ Translations = {
     # Inventory
     ('en', 'ui', 'inventory_header', 0, 'start'): "INVENTORY - ITEMS",
     ('de', 'ui', 'inventory_header', 0, 'start'): "INVENTAR - GEGENSTÄNDE",
+    ('en', 'ui', 'inventory_chest', 0, 'start'): "CHEST",
+    ('de', 'ui', 'inventory_chest', 0, 'start'): "TRUHE",
+    ('en', 'ui', 'inventory_items', 0, 'start'): "ITEMS",
+    ('de', 'ui', 'inventory_items', 0, 'start'): "GEGENSTÄNDE",
+    ('en', 'ui', 'inventory_pets', 0, 'start'): "PETS",
+    ('de', 'ui', 'inventory_pets', 0, 'start'): "HAUSTIERE",
+    ('en', 'ui', 'inventory_empty', 0, 'start'): "Empty",
+    ('de', 'ui', 'inventory_empty', 0, 'start'): "Leer",
+    ('en', 'ui', 'inventory_selected', 0, 'start'): "Selected",
+    ('de', 'ui', 'inventory_selected', 0, 'start'): "Ausgewählt",
+    ('en', 'ui', 'inventory_view_stats', 0, 'start'): "Press number to view pet stats, ESC to close inventory",
+    ('de', 'ui', 'inventory_view_stats', 0, 'start'): "Drücke eine Nummer um Haustier-Statistiken anzuzeigen, ESC um Inventar zu schließen",
+    ('en', 'ui', 'inventory_controls', 0, 'start'): "Navigate: arrows / WASD. Enter: select/swap. Esc: close.",
+    ('de', 'ui', 'inventory_controls', 0, 'start'): "Navigation: Pfeile / WASD. Enter: auswählen/tauschen. Esc: schließen.",
+    ('en', 'ui', 'inventory_press_v', 0, 'start'): "Press V on a pet slot to view its stats.",
+    ('de', 'ui', 'inventory_press_v', 0, 'start'): "Drücke V auf einem Haustier-Slot, um seine Werte zu sehen.",
+    ('en', 'ui', 'pet_stats_header', 0, 'start'): "PET STATS",
+    ('de', 'ui', 'pet_stats_header', 0, 'start'): "HAUSTIER-STATISTIKEN",
+    ('en', 'ui', 'pet_name', 0, 'start'): "Name",
+    ('de', 'ui', 'pet_name', 0, 'start'): "Name",
+    ('en', 'ui', 'pet_element', 0, 'start'): "Element",
+    ('de', 'ui', 'pet_element', 0, 'start'): "Element",
+    ('en', 'ui', 'pet_level', 0, 'start'): "Level",
+    ('de', 'ui', 'pet_level', 0, 'start'): "Stufe",
+    ('en', 'ui', 'pet_health', 0, 'start'): "Health",
+    ('de', 'ui', 'pet_health', 0, 'start'): "Gesundheit",
+    ('en', 'ui', 'pet_shield', 0, 'start'): "Shield",
+    ('de', 'ui', 'pet_shield', 0, 'start'): "Schild",
+    ('en', 'ui', 'pet_attack', 0, 'start'): "Attack",
+    ('de', 'ui', 'pet_attack', 0, 'start'): "Angriff",
+    ('en', 'ui', 'pet_defense', 0, 'start'): "Defense",
+    ('de', 'ui', 'pet_defense', 0, 'start'): "Verteidigung",
+    ('en', 'ui', 'pet_cards', 0, 'start'): "Cards",
+    ('de', 'ui', 'pet_cards', 0, 'start'): "Karten",
+    ('en', 'ui', 'pet_no_cards', 0, 'start'): "(No cards equipped)",
+    ('de', 'ui', 'pet_no_cards', 0, 'start'): "(Keine Karten ausgerüstet)",
+
+    # Quest UI text
+    ('en', 'ui', 'quest_accepted', 0, 'start'): "You have accepted a new quest!",
+    ('de', 'ui', 'quest_accepted', 0, 'start'): "Du hast eine neue Quest angenommen!",
+    ('en', 'ui', 'quest_current', 0, 'start'): "Current Quest:",
+    ('de', 'ui', 'quest_current', 0, 'start'): "Aktuelle Quest:",
+    ('en', 'ui', 'quest_progress', 0, 'start'): "Progress:",
+    ('de', 'ui', 'quest_progress', 0, 'start'): "Fortschritt:",
+    ('en', 'ui', 'quest_description', 0, 'start'): "Description:",
+    ('de', 'ui', 'quest_description', 0, 'start'): "Beschreibung:",
+    ('en', 'ui', 'quest_objective', 0, 'start'): "Objective:",
+    ('de', 'ui', 'quest_objective', 0, 'start'): "Ziel:",
+    ('en', 'ui', 'quest_reward', 0, 'start'): "Reward:",
+    ('de', 'ui', 'quest_reward', 0, 'start'): "Belohnung:",
     
     # Main menu
     ('en', 'ui', 'welcome_header', 0, 'start'): "Welcome",
@@ -260,13 +322,47 @@ Translations = {
     ('de', 'ui', 'load_failed', 0, 'start'): "Laden fehlgeschlagen oder Speicherstand fehlt. Neues Spiel wird gestartet...",
     
     # NPC: Major (City Hall) - Quest Giver
-    ('en', 'npc', 'Major', 0, 'quest_offer'): "Welcome, brave warrior! I have military tasks that need completing.",
+    ('en', 'npc', 'Major', 0, 'quest_offer'): "Welcome, brave spirit tamer! I have military tasks that need completing.",
     ('en', 'npc', 'Major', 0, 'quest_active'): "You have an active mission. Complete it and return for your reward!",
     ('en', 'npc', 'Major', 0, 'quest_complete'): "Excellent! You've completed the mission. Here is your reward!",
     ('en', 'npc', 'Major', 1, 'quest_complete'): "Come back when you're ready for more challenges!",
     
-    ('de', 'npc', 'Major', 0, 'quest_offer'): "Willkommen, mutiger Krieger! Ich habe militärische Aufgaben, die erledigt werden müssen.",
+    ('de', 'npc', 'Major', 0, 'quest_offer'): "Willkommen, mutiger Geistbändiger! Ich habe militärische Aufgaben, die erledigt werden müssen.",
     ('de', 'npc', 'Major', 0, 'quest_active'): "Du hast eine aktive Mission. Erledige sie und komme für deine Belohnung zurück!",
     ('de', 'npc', 'Major', 0, 'quest_complete'): "Ausgezeichnet! Du hast die Mission erfolgreich abgeschlossen. Hier ist deine Belohnung!",
     ('de', 'npc', 'Major', 1, 'quest_complete'): "Komm zurück, wenn du bereit für weitere Herausforderungen bist!",
+    
+    # Inventory swap UI (when inventory full)
+    ('en', 'ui', 'inventory_full_header', 0, 'start'): "INVENTORY FULL (20/20 items)",
+    ('de', 'ui', 'inventory_full_header', 0, 'start'): "INVENTAR VOLL (20/20 Gegenstände)",
+    ('en', 'ui', 'inventory_new_item', 0, 'start'): "New item dropped:",
+    ('de', 'ui', 'inventory_new_item', 0, 'start'): "Neuer Gegenstand erhalten:",
+    ('en', 'ui', 'inventory_select_replace', 0, 'start'): "Select an item to REPLACE with the new one, or ESC to skip:",
+    ('de', 'ui', 'inventory_select_replace', 0, 'start'): "Wähle einen Gegenstand zum ERSETZEN, oder drücke ESC zum Überspringen:",
+    ('en', 'ui', 'inventory_swap_controls', 0, 'start'): "Arrow keys/W/S: Navigate | Enter: Swap | ESC: Skip (leave new item)",
+    ('de', 'ui', 'inventory_swap_controls', 0, 'start'): "Pfeiltasten/W/S: Navigiere | Enter: Tausche | ESC: Überspringen (neuen Gegenstand verlassen)",
+    ('en', 'ui', 'inventory_swapped', 0, 'start'): "Swapped {} for {}!",
+    ('de', 'ui', 'inventory_swapped', 0, 'start'): "{} gegen {} getauscht!",
+    ('en', 'ui', 'inventory_item_drop_skipped', 0, 'start'): "Item drop skipped (inventory full and no swap chosen).",
+    ('de', 'ui', 'inventory_item_drop_skipped', 0, 'start'): "Gegenstände-Drop übersprungen (Inventar voll und kein Tausch gewählt).",
+    
+    # Battle/Inventory messages
+    ('en', 'ui', 'need_living_pet', 0, 'start'): "You need a living pet to use items!",
+    ('de', 'ui', 'need_living_pet', 0, 'start'): "Du brauchst ein lebendes Haustier, um Gegenstände zu benutzen!",
+    ('en', 'ui', 'inventory_use_controls', 0, 'start'): "Arrow Keys/WASD: Navigate | Enter: Use Item | Esc: Exit | 1-4: Pet stats",
+    ('de', 'ui', 'inventory_use_controls', 0, 'start'): "Pfeiltasten/WASD: Navigiere | Enter: Benutze Gegenstand | Esc: Beende | 1-4: Haustier-Werte",
+    
+    # Defeat messages
+    ('en', 'ui', 'all_pets_defeated', 0, 'start'): "All your pets have been defeated!",
+    ('de', 'ui', 'all_pets_defeated', 0, 'start'): "Alle deine Haustiere wurden besiegt!",
+    ('en', 'ui', 'pet_defeated_retreat', 0, 'start'): "{} was defeated. Retreating to the city gate.",
+    ('de', 'ui', 'pet_defeated_retreat', 0, 'start'): "{} wurde besiegt. Rückzug zum Stadttor.",
+    
+    # Dungeon entrance messages
+    ('en', 'ui', 'you_need_pet', 0, 'start'): "You need a healthy pet to enter the dungeon!",
+    ('de', 'ui', 'you_need_pet', 0, 'start'): "Du brauchst ein gesundes Haustier, um den Dungeon zu betreten!",
+    
+    # Battle menu
+    ('en', 'battle', 'press_enter_fight', 0, 'start'): "Press Enter to continue the fight...",
+    ('de', 'battle', 'press_enter_fight', 0, 'start'): "Drücke Enter um den Kampf fortzusetzen...",
 }

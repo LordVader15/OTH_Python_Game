@@ -28,6 +28,17 @@ class Player:
         """Add a pet to the player's pet inventory (maximum 4 pets)."""
         if len(self._pet_inventory) < 4:
             self._pet_inventory.append(pet)
+            
+            # Apply any AllStatItems (passive fire station items) to the newly added pet
+            try:
+                from Items import AllStatItem, Item
+                for item in self._item_inventory:
+                    # Check if item is an actual Item object (not string) and is an AllStatItem
+                    if isinstance(item, Item) and isinstance(item, AllStatItem):
+                        result = item.apply_to_pet(pet)
+            except Exception as e:
+                pass  # Silently handle if items can't be applied
+            
             return True
         return False  # Pet inventory is full
     
