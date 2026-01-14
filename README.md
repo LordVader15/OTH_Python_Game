@@ -155,6 +155,7 @@ The story and NPC interactions serve as an integrated tutorial. For additional g
 #### Dungeon
 - Located on the **east side** of the city
 - Contains challenging enemies and boss battles
+- Late game fights can be pretty long
 
 ---
 

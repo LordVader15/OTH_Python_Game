@@ -21,7 +21,15 @@
         "description": "A cherished memory of the village festival. Boosts all stats of all pets by 5.",
         "rarity": "Epic"
       },
-      "Empty",
+      {
+        "_type": "Item",
+        "name": "Lesser Protection Brew",
+        "item_type": "temporary",
+        "stat": "max_shield",
+        "power": 6,
+        "description": "Temporarily boosts max shield until defeat",
+        "rarity": "Common"
+      },
       "Empty",
       "Empty",
       "Empty",
@@ -45,11 +53,11 @@
         "name": "Ember",
         "element": "Fire",
         "level": 1,
-        "health": 1100,
-        "max_health": 1100,
+        "health": 50,
+        "max_health": 110,
         "shield": 0,
-        "max_shield": 100,
-        "attack_damage": 2000,
+        "max_shield": 10,
+        "attack_damage": 200,
         "defense_power": 15,
         "cards": {
           "attack": {
@@ -125,16 +133,25 @@
       }
     ],
     "quests": {
-      "active_quest": null,
-      "completed_quests": []
+      "active_quest": {
+        "quest_id": 2,
+        "title": "Rising Hunter",
+        "description": "Defeat 2 enemies to show your growing strength.",
+        "enemies_to_kill": 2,
+        "enemies_killed": 0,
+        "completed": false
+      },
+      "completed_quests": [
+        1
+      ]
     }
   },
   "world": {
-    "area": "city",
-    "dungeon_floor": 1,
+    "area": "dungeon",
+    "dungeon_floor": 5,
     "player_pos": [
-      14,
-      82
+      9,
+      31
     ],
     "language": "en",
     "intro_played": true,
